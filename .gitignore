@@ -1,0 +1,16 @@
+# Private Kurs-, Interview- und Referenzdaten (DSGVO & Urheberrecht)
+data/private/
+*.private.md
+*.private.pdf
+
+# Secrets & lokale Konfigurationen (BYOK - niemals committen!)
+.env
+.env.*
+*.key
+*.local.json
+firebase-config.local.js
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
