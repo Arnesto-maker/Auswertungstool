@@ -52,7 +52,7 @@ This project was created to streamline that entire workflow into a single, trans
 
 ### 3. Connect the Model in Settings
 1. Open **Settings** (gear icon in the top navigation bar or **Zu Settings** in the onboarding screen).
-2. Paste your key into **Gemini API Key (nur RAM, nicht gespeichert)** and optionally choose the Gemini model and `thinkingLevel`.
+2. Paste your key into **Gemini API Key ( RAM ONLY, NOT SAVED)** and optionally choose the Gemini model and `thinkingLevel`.
 3. Click **Einstellungen speichern**. *(The key exists only in the volatile memory of the active browser tab and disappears on page reload or tab close.)*
 
 ### 4. Run an Evaluation & Export PDF
