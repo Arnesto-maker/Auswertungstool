@@ -1,29 +1,63 @@
-# KI Automatisierung: Auswertungstool
+# Auswertungstool – AI Process & Case Evaluation
 
-Barrierefreie (WCAG 2.1 AA), clientseitige Browser-Web-App im Dark Mode nach **Arnesto Architektur (`arnesto+`)**. Die Analyse uebernimmt ein eingebundenes KI-Modell (Gemini API) – die App zeigt Auswertung, Flussdiagramm und Swimlane an und exportiert sie als PDF.
+## Description
 
-> **Wichtig:** Ohne eingebundenes KI-Modell (Gemini API-Key in den Settings) ist keine Analyse moeglich.
+**Auswertungstool** is a client-side, accessible (WCAG 2.1 AA) Dark Mode web application built for evaluating interview transcripts and process case studies against a reference standard or model solution. Running directly in the browser without a custom backend, it connects to the Google Gemini API via a Bring-Your-Own-Key (BYOK) model, displays the structured evaluation alongside automatically drawn flowcharts and swimlanes, and exports the final report as an A4 PDF.
 
-## Funktionen
-- **Frame 0 – Live-Tutorial:** 3-Schritte-Onboarding mit BYOK-Hinweis und Hinweis-Box „Ohne eingebundenes KI-Modell keine Analyse“.
-- **Frame 1 – Interview-Upload (`S`, `i1`, `e1`):** Drag & Drop oder Dateiauswahl fuer `.pdf` und `.md` (`> 0 Bytes`, `<= 10 MB`).
-- **Frame 2 – Prozess-Stepper (`O1`–`O5`):** 4-stufiger vertikaler Status-Stepper mit blinkendem Aktiv-Punkt, 120s-Timeout (`AbortController`) und Fehlerknoten mit Retry.
-- **Frame 3 – Referenz-Eingabe (`O3`):** Upload/Auswahl von `.pdf`/`.md`-Referenzen inklusive `Saved:`-Sidebar mit maximal 3 Slots und `+`-Quellen-Auswahl.
-- **Frame 4 – Settings (`BYOK`):** Firebase-Primary `Base URL` (streng HTTPS-validiert), `Cloud API (Gemini)` mit Session-Key (`sessionStorage`), Modellwahl (`gemini-4-hydrogen` / `gemini-3.5-flash-lite`) und `thinkingLevel` (`low` / `medium` / `high`), `Ollama lokal` (in Vorbereitung).
-- **Frame 5 – History:** Scrollbare Historie ueber Firebase Primary mit automatischem `localStorage`-Fallback.
-- **Frame 6 – Split-Screen & Varianten:** Original-Vorschau links, 3 isolierte A4-Layout-Varianten rechts (`<iframe sandbox="" srcdoc="...">`) mit den von Gemini gelieferten Abschnitten, Flussdiagramm und Swimlane, `Abbrechen`, `Nachjustieren` (`Inhalt` / `Design`) und `Bestaetigen`.
-- **Frame 7 – PDF-Export (`O6`, `e7`, `a5`, `a6`, `F`):** Clientseitiger A4-PDF-1.4-Export (Text- plus Vektor-Diagrammseiten) mit 1-Klick-Download sowie isolierter A4-Druckansicht (`css/print-a4.css`).
+> **Important:** Without a connected AI model (your own Gemini API key entered in Settings), no analysis is possible.
 
-## Ablauf der KI-Auswertung
-1. Gemini erhaelt Ausgangslage und Referenz und liefert ein JSON mit `summary`, `sections`, `flowchart` (Knoten `start` / `process` / `decision` / `end` plus Kanten mit `ja` / `nein`) und `swimlane` (Bahnen, Phasen, Taetigkeiten).
-2. Die App bereinigt das JSON, zeichnet Flussdiagramm und Swimlane 1:1 nach (Canvas fuer die Vorschau, Vektorgrafik im PDF) und stellt alle Inhalte als Stichpunkt-Listen dar.
+---
 
-## Sicherheit (BYOK / Oeffentliches GitHub & Schul-Domain)
-- Keine API-Keys, keine Firebase-URLs und keine privaten Kursdaten im Repository (`.gitignore` schuetzt `data/private/`, `.env*`, `*.key`).
-- **RAM-only BYOK-Schutz (Shared-Domain-sicher):** Der Gemini-API-Key wird **weder** in `localStorage` **noch** in `sessionStorage` oder als HTML-`value`-Attribut abgelegt, sondern liegt ausschliesslich im fluechtigen Arbeitsspeicher des aktuellen Tabs und wird nur ueber den Header `x-goog-api-key` uebertragen.
-- **PDF.js & XSS-Schutz:** `isEvalSupported: false` (`CVE-2024-4367`-Haertung), SHA-384-SRI, `escapeHtml()`, `.innerText`, `<iframe sandbox="">` und Content-Security-Policy (`form-action 'self'`, `object-src 'none'`).
-- **Apache Security-Header (`.htaccess`):** Setzt `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` und `frame-ancestors 'none'` fuer das Hosting auf Schul-Webspace.
-- **Datenschutz-Hinweis:** Hochgeladene Texte werden zur Auswertung an die Google Gemini API gesendet; bitte keine personenbezogenen oder vertraulichen Firmendaten hochladen und keine sensiblen Daten in eine unauthentifizierte Firebase-Datenbank schreiben.
+## Core Idea
 
-## Lokaler Start
-Oeffne `index.html` direkt im Browser oder starte einen statischen HTTP-Server im Projekt-Root (z. B. `npx serve .`). Trage anschliessend in den Settings deinen Gemini API-Key ein. Beispiel-Dateien zum Testen liegen in `data/demo/`.
+Instead of hardcoding brittle offline evaluation rules, the application separates **intelligence** from **presentation**:
+
+1. **AI handles reasoning and structure:** The connected Gemini model analyzes the uploaded interview against the reference and returns a strict JSON payload containing the bulleted executive summary, all completed evaluation sections, a process flowchart graph (`start`, `process`, `decision`, `end` nodes plus labeled edges), and a swimlane matrix (lanes, phases, and activities).
+2. **The browser app handles visualization and export:** The frontend validates and sanitizes the JSON, lays out and draws the flowchart and swimlane 1:1 on an HTML5 Canvas for live A4 layout previews, and generates a native multi-page A4 PDF-1.4 document with crisp vector diagram pages.
+3. **Zero-secret client architecture:** No API keys, credentials, or private documents are stored in the repository. Every user brings their own key, which stays strictly in volatile browser tab memory (RAM) and is never written to `localStorage`, `sessionStorage`, or HTML attributes.
+
+---
+
+## Motivation
+
+Evaluating qualitative interviews and business-process case studies by hand is time-consuming and inconsistent: analysts repeatedly cross-check requirements, compute effort-versus-benefit figures, redraw flowcharts and swimlane diagrams, and format readable PDF reports.
+
+This project was created to streamline that entire workflow into a single, transparent browser tool that:
+- delivers consistent, vertically structured, easy-to-read reports instead of dense walls of text,
+- adapts dynamically to any domain or case study rather than relying on static templates,
+- remains easy to host on any static webspace or GitHub portfolio while maintaining strict client-side security and accessibility standards.
+
+---
+
+## Tech Stack
+
+- **Frontend:** Vanilla HTML5, CSS3 (Flexbox-only responsive layout, `clamp()` fluid scaling, Dark Mode, WCAG 2.1 AA), Vanilla ES6+ JavaScript following **Arnesto Architecture (`arnesto+`)**
+- **AI Engine:** Google Gemini REST API (`generateContent`, JSON output mode, configurable `thinkingLevel`, `x-goog-api-key` header authentication, 120 s `AbortController` timeout)
+- **Document Input:** PDF.js (worker-free local execution with `isEvalSupported: false` and SHA-384 SRI) & Markdown parser
+- **Diagrams & Export:** Custom deterministic layered layout engine (`FlowchartLayout`), HTML5 Canvas 2D renderer (`FlowchartCanvasRenderer`), and a pure-JavaScript A4 PDF-1.4 vector generator (`PdfExporter` / `PdfVectorDrawer`)
+- **Storage:** Optional Firebase Realtime Database (HTTPS-validated) with automatic browser `localStorage` fallback for history and up to three reference slots
+- **Security Hardening:** Strict Content Security Policy (`index.html`), sandboxed preview iframes (`<iframe sandbox="">`), XSS/PDF-operator escaping, RAM-only BYOK key handling, and Apache security headers (`.htaccess`)
+
+---
+
+## Tutorial
+
+### 1. Start the App
+- Open `index.html` directly in a modern browser, serve the repository locally (for example `npx serve .`), or open the deployed live URL.
+
+### 2. Get a Gemini API Key
+1. Open [Google AI Studio](https://aistudio.google.com/) and sign in with your Google account.
+2. Navigate to **Get API key** / **API keys** and click **Create API key**.
+3. Copy the generated key and treat it like a password.
+
+### 3. Connect the Model in Settings
+1. Open **Settings** (gear icon in the top navigation bar or **Zu Settings** in the onboarding screen).
+2. Paste your key into **Gemini API Key (nur RAM, nicht gespeichert)** and optionally choose the Gemini model and `thinkingLevel`.
+3. Click **Einstellungen speichern**. *(The key exists only in the volatile memory of the active browser tab and disappears on page reload or tab close.)*
+
+### 4. Run an Evaluation & Export PDF
+1. Upload your interview or case file (`.pdf` or `.md`, max. 10 MB) and confirm.
+2. Upload a reference or model solution file (`.pdf` or `.md`) or select one of your saved slots, then confirm to start the Gemini analysis. *(Sample fictitious `.md` files are included in `data/demo/` for quick testing.)*
+3. Review the original document alongside the three A4 layout variants, refine content or design if desired, and confirm to generate and download your A4 PDF.
+
+> **Privacy Note:** Uploaded document texts are sent directly from your browser to the Google Gemini API for evaluation. Do not upload confidential, proprietary, or personally identifiable data without authorization.
