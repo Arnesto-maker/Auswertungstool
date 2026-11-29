@@ -136,7 +136,7 @@ class VariantBuilder {
      * @returns {string} Concise thematic page title.
      */
     buildPageLabel(page) {
-        if (page.includeSummary && page.items.length === 0) { return "Ergebnis & Ueberblick"; }
+        if (page.includeSummary && page.items.length === 0) { return "Ergebnis & Überblick"; }
         if (page.includeSummary) { return `Ergebnis & ${page.items[0].title}`; }
         if (page.items.length > 1) { return `${page.items[0].title} & ${page.items[1].title}`; }
         if (page.items.length === 1) { return page.items[0].title; }
@@ -267,9 +267,9 @@ class VariantBuilder {
         const title = this.escapeHtml(evaluation.documentTitle);
         if (page.includeHeader) {
             const sub = this.escapeHtml(`${profile.name} – ${profile.subtitle} | ${evaluation.analysisMethod}`);
-            return `<header class="doc-head"><span class="doc-kicker">ERGEBNISSE ZUM FALL · SEITE ${page.pageNum} / ${page.totalPages}</span><h1 class="doc-title">Loesungen: ${title}</h1><p class="doc-meta">${sub}</p></header>`;
+            return `<header class="doc-head"><span class="doc-kicker">ERGEBNISSE ZUM FALL · SEITE ${page.pageNum} / ${page.totalPages}</span><h1 class="doc-title">Lösungen: ${title}</h1><p class="doc-meta">${sub}</p></header>`;
         }
-        return `<header class="doc-head"><span class="doc-kicker">ERGEBNISSE ZUM FALL · SEITE ${page.pageNum} / ${page.totalPages}</span><p class="doc-meta">Loesungen: ${title} – ${this.escapeHtml(page.pageTitle)}</p></header>`;
+        return `<header class="doc-head"><span class="doc-kicker">ERGEBNISSE ZUM FALL · SEITE ${page.pageNum} / ${page.totalPages}</span><p class="doc-meta">Lösungen: ${title} – ${this.escapeHtml(page.pageTitle)}</p></header>`;
     }
 
     /**
@@ -356,7 +356,7 @@ class VariantBuilder {
         const note = String(designFeedback || "").trim();
         let right = `Seite ${page.pageNum} / ${page.totalPages} | ${this.escapeHtml(profile.subtitle)}`;
         if (note !== "") { right += ` | Design-Hinweis: ${this.escapeHtml(note)}`; }
-        return `<footer class="doc-foot"><span>Loesungen: ${this.escapeHtml(evaluation.documentTitle)}</span><span>${right}</span></footer>`;
+        return `<footer class="doc-foot"><span>Lösungen: ${this.escapeHtml(evaluation.documentTitle)}</span><span>${right}</span></footer>`;
     }
 
     /**
@@ -370,6 +370,6 @@ class VariantBuilder {
             const sec = evaluation.sections[i];
             cards += `<div class="print-section-card"><div class="print-section-title">${this.escapeHtml(sec.criterion)}</div><div class="list-stack">${this.buildListHtml(sec.findings, false)}</div><p>${this.escapeHtml(sec.recommendation)}</p></div>`;
         }
-        return `<div class="print-doc-header"><h1 class="print-doc-title">Loesungen: ${this.escapeHtml(evaluation.documentTitle)}</h1><p class="print-doc-meta">Methode: ${this.escapeHtml(evaluation.analysisMethod)}</p></div><div class="summary-box">${this.buildListHtml(evaluation.summary, true)}</div>${cards}`;
+        return `<div class="print-doc-header"><h1 class="print-doc-title">Lösungen: ${this.escapeHtml(evaluation.documentTitle)}</h1><p class="print-doc-meta">Methode: ${this.escapeHtml(evaluation.analysisMethod)}</p></div><div class="summary-box">${this.buildListHtml(evaluation.summary, true)}</div>${cards}`;
     }
 }

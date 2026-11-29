@@ -191,7 +191,6 @@ body {
 }
 
 .icon-img-sm { width: 24px; height: 24px; flex-shrink: 0; }
-.icon-img-md { width: 32px; height: 32px; flex-shrink: 0; }
 .icon-img-lg { width: 44px; height: 44px; flex-shrink: 0; }
 
 .main-stage {
@@ -254,8 +253,6 @@ body {
 .btn:disabled { border-color: var(--border-subtle); background-color: #2B3444; color: var(--text-muted); box-shadow: none; cursor: not-allowed; }
 .btn-danger { border-color: var(--accent-red); background-color: rgba(239, 68, 68, 0.16); }
 .btn-danger:hover:not(:disabled) { background-color: rgba(239, 68, 68, 0.28); border-color: #F87171; }
-.btn-amber { border-color: var(--accent-amber); background-color: rgba(245, 158, 11, 0.18); }
-.btn-amber:hover:not(:disabled) { background-color: rgba(245, 158, 11, 0.3); }
 
 .hamburger-btn {
     display: none;

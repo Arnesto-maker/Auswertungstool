@@ -120,7 +120,7 @@ const addReferenceCandidate = async (file) => {
  */
 const applyReferenceSlotResult = (saved) => {
     if (!saved.ok) {
-        showStatusBanner("error", "Maximal 3 Referenz-Slots erlaubt. Bitte bestehenden Slot auswaehlen.");
+        showStatusBanner("error", "Maximal 3 Referenz-Slots erlaubt. Bitte bestehenden Slot auswählen.");
         return;
     }
     dismissStatusBanner();
@@ -153,7 +153,7 @@ const loadReferencesFromFirebaseModal = async () => {
 const confirmReferenceAndEvaluate = async () => {
     const slot = getSelectedSlotSafe(appState.referenceSlots, appState.selectedReferenceIndex);
     if (!slot || !appState.interviewDoc) {
-        showStatusBanner("error", "Bitte zuerst Interview und Referenz auswaehlen.");
+        showStatusBanner("error", "Bitte zuerst Interview und Referenz auswählen.");
         return;
     }
     if (appServices.evaluator.needsApiKeyPrompt(appState.apiKey)) {
@@ -206,18 +206,6 @@ const buildEvaluatorOptions = () => {
         title: appState.interviewDoc.title,
         feedback: appState.contentFeedback
     };
-};
-
-/**
- * Appends supplemental text from modal i2 to the interview document and re-runs analysis.
- * @param {Object} values - Validated form values containing supplemental text.
- * @returns {Promise<void>}
- */
-const applySupplementText = async (values) => {
-    hideModalDialog();
-    appState.interviewDoc.text += `\n\n## Ergaenzung\n${values.supplementTextInput}`;
-    appState.interviewDoc.previewHtml = appServices.parser.buildMarkdownPreviewHtml(appState.interviewDoc.text);
-    await executeEvaluationPipeline();
 };
 
 /**

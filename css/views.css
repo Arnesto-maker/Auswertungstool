@@ -107,7 +107,6 @@
 
 .method-card-header,
 .history-row-card,
-.gap-report-banner,
 .modal-header {
     display: flex;
     flex-wrap: wrap;
@@ -117,8 +116,7 @@
 }
 
 .method-card-title,
-.modal-title-group,
-.gap-banner-left {
+.modal-title-group {
     display: flex;
     align-items: center;
     gap: 0.65rem;
@@ -208,18 +206,6 @@
 .history-col-time {
     justify-content: flex-end;
     flex: 0 1 130px;
-}
-
-.gap-report-banner {
-    width: 100%;
-    padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--accent-amber);
-    background-color: rgba(245, 158, 11, 0.14);
-}
-
-.gap-banner-left {
-    flex: 1 1 240px;
 }
 
 .split-panels-row {

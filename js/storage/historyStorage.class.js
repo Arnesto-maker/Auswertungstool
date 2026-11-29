@@ -32,14 +32,6 @@ class HistoryStorage {
     }
 
     /**
-     * Builds the HTTP fetch configuration for a Firebase DELETE request.
-     * @returns {Object} The fetch configuration object for DELETE.
-     */
-    deleteMethode() {
-        return { method: "DELETE", headers: { "Content-Type": "application/json" } };
-    }
-
-    /**
      * Asynchronously fetches a JSON dataset from the Firebase Realtime Database.
      * @param {string} baseUrl - The validated Firebase base URL.
      * @param {string} path - The target database node path.
@@ -49,21 +41,6 @@ class HistoryStorage {
         const res = await fetch(`${this.normalizeBaseUrl(baseUrl)}/${path}.json`);
         if (!res.ok) {
             throw new Error(`Firebase GET fehlgeschlagen: ${res.status}`);
-        }
-        return await res.json();
-    }
-
-    /**
-     * Initializes or overwrites a database path in Firebase via PUT.
-     * @param {string} baseUrl - The validated Firebase base URL.
-     * @param {string} path - The target database node path.
-     * @param {Object} data - The initial data payload to persist.
-     * @returns {Promise<Object>} The Firebase JSON response.
-     */
-    async setLibraryForFirebaseInit(baseUrl, path, data) {
-        const res = await fetch(`${this.normalizeBaseUrl(baseUrl)}/${path}.json`, this.putMethode(data));
-        if (!res.ok) {
-            throw new Error(`Firebase INIT fehlgeschlagen: ${res.status}`);
         }
         return await res.json();
     }
@@ -95,21 +72,6 @@ class HistoryStorage {
         const res = await fetch(`${this.normalizeBaseUrl(baseUrl)}/${path}/${encodeURIComponent(id)}.json`, this.putMethode(data));
         if (!res.ok) {
             throw new Error(`Firebase PUT fehlgeschlagen: ${res.status}`);
-        }
-        return await res.json();
-    }
-
-    /**
-     * Deletes an existing Firebase record by ID via DELETE.
-     * @param {string} baseUrl - The validated Firebase base URL.
-     * @param {string} path - The target collection path.
-     * @param {string} id - The unique Firebase record identifier.
-     * @returns {Promise<Object|null>} The Firebase deletion response.
-     */
-    async deleteContactDataFromFireBase(baseUrl, path, id) {
-        const res = await fetch(`${this.normalizeBaseUrl(baseUrl)}/${path}/${encodeURIComponent(id)}.json`, this.deleteMethode());
-        if (!res.ok) {
-            throw new Error(`Firebase DELETE fehlgeschlagen: ${res.status}`);
         }
         return await res.json();
     }
@@ -152,25 +114,6 @@ class HistoryStorage {
         }
         result.sort(this.compareEntriesByTitle);
         return result;
-    }
-
-    /**
-     * Enriches a sorted item list with alphabetical initial-letter section headers.
-     * @param {Array<Object>} sortedList - The alphabetically sorted item list.
-     * @returns {Array<Object>} The grouped list including section header entries.
-     */
-    getContactsArray(sortedList) {
-        const grouped = [];
-        let currentLetter = "";
-        for (let i = 0; i < sortedList.length; i++) {
-            const firstChar = sortedList[i].title.charAt(0).toUpperCase();
-            if (firstChar !== currentLetter) {
-                currentLetter = firstChar;
-                grouped.push({ type: "header", letter: currentLetter });
-            }
-            grouped.push({ type: "item", payload: sortedList[i] });
-        }
-        return grouped;
     }
 
     /**

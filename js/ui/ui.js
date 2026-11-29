@@ -327,7 +327,7 @@ const clearGeminiApiKey = () => {
     if (input) {
         input.value = "";
     }
-    showStatusBanner("info", "Gemini API-Key wurde aus dem Arbeitsspeicher geloescht.");
+    showStatusBanner("info", "Gemini API-Key wurde aus dem Arbeitsspeicher gelöscht.");
 };
 
 /**
@@ -338,18 +338,6 @@ const clearGeminiApiKey = () => {
 const selectVariantTab = (variantIndex) => {
     appState.selectedVariantIndex = variantIndex;
     renderActiveFrame();
-};
-
-/**
- * Opens modal i2 to enter supplemental details for missing mandatory points.
- * @returns {void}
- */
-const openSupplementModal = () => {
-    if (!appState.evaluation) {
-        return;
-    }
-    appState.activeModal = "supplement";
-    renderModalDialog(buildSupplementModalHtml(appState.evaluation.missingPoints));
 };
 
 /**

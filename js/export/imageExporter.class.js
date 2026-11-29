@@ -217,10 +217,10 @@ class ImageExporter {
     planPageHeader(ctx, evaluation, page, profile, m) {
         const kicker = `ERGEBNISSE ZUM FALL · SEITE ${page.pageNum} / ${page.totalPages}`;
         if (!page.includeHeader) {
-            const subLines = this.painter.wrapCanvasText(ctx, `Loesungen: ${evaluation.documentTitle || "Auswertung"} – ${page.pageTitle}`, this.painter.contentW, `400 ${m.meta}px ${profile.font}`);
+            const subLines = this.painter.wrapCanvasText(ctx, `Lösungen: ${evaluation.documentTitle || "Auswertung"} – ${page.pageTitle}`, this.painter.contentW, `400 ${m.meta}px ${profile.font}`);
             return { kicker: kicker, titleLines: [], subLines: subLines, height: 28 + subLines.length * (m.meta + 8) + 20 };
         }
-        const titleLines = this.painter.wrapCanvasText(ctx, `Loesungen: ${evaluation.documentTitle || "Auswertung"}`, this.painter.contentW, `700 ${m.title}px ${profile.font}`);
+        const titleLines = this.painter.wrapCanvasText(ctx, `Lösungen: ${evaluation.documentTitle || "Auswertung"}`, this.painter.contentW, `700 ${m.title}px ${profile.font}`);
         const subLines = this.painter.wrapCanvasText(ctx, `${profile.name} – ${profile.subtitle} | ${evaluation.analysisMethod}`, this.painter.contentW, `400 ${m.meta}px ${profile.font}`);
         return { kicker: kicker, titleLines: titleLines, subLines: subLines, height: 28 + titleLines.length * (m.title + 8) + subLines.length * (m.meta + 8) + 22 };
     }
@@ -350,6 +350,6 @@ class ImageExporter {
         const note = String(designFeedback || "").trim();
         let right = `Seite ${page.pageNum} / ${page.totalPages} | ${profile.subtitle}`;
         if (note !== "") { right += ` | Design-Hinweis: ${note}`; }
-        return { left: `Loesungen: ${evaluation.documentTitle || "Auswertung"}`, right: right, height: m.meta + 30 };
+        return { left: `Lösungen: ${evaluation.documentTitle || "Auswertung"}`, right: right, height: m.meta + 30 };
     }
 }

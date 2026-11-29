@@ -21,15 +21,6 @@ class ReferenceEvaluator {
     }
 
     /**
-     * Checks decision e4 to determine whether any missing mandatory points were reported.
-     * @param {Object} evaluation - The evaluation JSON object returned by O4.
-     * @returns {boolean} True when at least one mandatory point is missing.
-     */
-    hasMissingPoints(evaluation) {
-        return Boolean(evaluation && Array.isArray(evaluation.missingPoints) && evaluation.missingPoints.length > 0);
-    }
-
-    /**
      * Executes operation O4 through the connected Gemini model supporting text and native PDF inputs.
      * @param {string|Object} interviewInput - Interview document object or plain Markdown text.
      * @param {string|Object} referenceInput - Reference slot object or plain Markdown text.
@@ -38,7 +29,7 @@ class ReferenceEvaluator {
      */
     async evaluate(interviewInput, referenceInput, options) {
         if (this.needsApiKeyPrompt(options.apiKey)) {
-            throw new Error("Kein KI-Modell eingebunden. Ohne Gemini API-Key ist keine Analyse moeglich.");
+            throw new Error("Kein KI-Modell eingebunden. Ohne Gemini API-Key ist keine Analyse möglich.");
         }
         return await this.callGeminiApi(interviewInput, referenceInput, options);
     }
@@ -112,7 +103,7 @@ class ReferenceEvaluator {
         const doc = input || {};
         const extraText = String(doc.text || doc.content || "").trim();
         if (doc.fileType === "pdf" && doc.pdfBase64) {
-            parts.push({ text: `--- ${label} (PDF-Dokument angehaengt: ${doc.name || label}) ---` });
+            parts.push({ text: `--- ${label} (PDF-Dokument angehängt: ${doc.name || label}) ---` });
             parts.push({ inlineData: { mimeType: "application/pdf", data: doc.pdfBase64 } });
         }
         if (extraText !== "") { parts.push({ text: `--- ${label} TEXT ---\n${extraText}` }); }
@@ -124,13 +115,13 @@ class ReferenceEvaluator {
      */
     buildPromptRules() {
         return [
-            "Du bist Prozessanalyst. Werte die Ausgangslage (INTERVIEW) anhand der Musterloesung bzw. Bewertungsreferenz (REFERENZ) aus und erstelle eine vollstaendige Auswertung im Aufbau der Referenz.",
-            "Befuelle ALLE Abschnitte der Referenz vollstaendig, ohne Luecken-Report und ohne offene Pflichtpunkte. Ergaenze fehlende Detailwerte fachlich plausibel und rechne Zahlen nachvollziehbar vor.",
-            "Formatiere summary (Ergebnis) und findings streng zeilenweise als Stichpunkte (Ueberschrift:\\n- Punkt\\n- Punkt oder 1. Punkt\\n2. Punkt), niemals mehrere Punkte nebeneinander in einer Zeile.",
+            "Du bist Prozessanalyst. Werte die Ausgangslage (INTERVIEW) anhand der Musterlösung bzw. Bewertungsreferenz (REFERENZ) aus und erstelle eine vollständige Auswertung im Aufbau der Referenz.",
+            "Befülle ALLE Abschnitte der Referenz vollständig, ohne Lücken-Report und ohne offene Pflichtpunkte. Ergänze fehlende Detailwerte fachlich plausibel und rechne Zahlen nachvollziehbar vor.",
+            "Formatiere summary (Ergebnis) und findings streng zeilenweise als Stichpunkte (Überschrift:\\n- Punkt\\n- Punkt oder 1. Punkt\\n2. Punkt), niemals mehrere Punkte nebeneinander in einer Zeile.",
             "flowchart: Bilde den Prozess als Flussdiagramm ab mit genau einem Knoten type start, genau einem Knoten type end, Prozessschritten type process und Entscheidungen type decision (als Frage mit ?). Maximal 14 Knoten, label maximal 28 Zeichen.",
-            "flowchart.edges verbinden Knoten-IDs (from, to). Jede decision hat genau zwei ausgehende Kanten mit label ja bzw. nein, alle anderen Kanten haben ein leeres label. Alle Wege muenden im end-Knoten.",
-            "swimlane: lanes sind die beteiligten Rollen inklusive System-Bahn (maximal 6, je maximal 24 Zeichen), phases die Prozessphasen (maximal 6, je maximal 16 Zeichen), cells die Taetigkeiten mit lane, phase und label (maximal 18 Zeichen).",
-            "Antworte ausschliesslich als valides JSON ohne Markdown, HTML oder CSS exakt nach diesem Schema:",
+            "flowchart.edges verbinden Knoten-IDs (from, to). Jede decision hat genau zwei ausgehende Kanten mit label ja bzw. nein, alle anderen Kanten haben ein leeres label. Alle Wege münden im end-Knoten.",
+            "swimlane: lanes sind die beteiligten Rollen inklusive System-Bahn (maximal 6, je maximal 24 Zeichen), phases die Prozessphasen (maximal 6, je maximal 16 Zeichen), cells die Tätigkeiten mit lane, phase und label (maximal 18 Zeichen).",
+            "Antworte ausschließlich als valides JSON ohne Markdown, HTML oder CSS exakt nach diesem Schema:",
             "{ \"documentTitle\": \"\", \"summary\": \"\", \"sections\": [{ \"criterion\": \"\", \"findings\": \"\", \"recommendation\": \"\" }], \"flowchart\": { \"nodes\": [{ \"id\": \"n1\", \"type\": \"start\", \"label\": \"\" }], \"edges\": [{ \"from\": \"n1\", \"to\": \"n2\", \"label\": \"\" }] }, \"swimlane\": { \"lanes\": [\"\"], \"phases\": [\"\"], \"cells\": [{ \"lane\": \"\", \"phase\": \"\", \"label\": \"\" }] } }"
         ];
     }
@@ -171,7 +162,7 @@ class ReferenceEvaluator {
         const raw = String(text || "");
         const start = raw.indexOf("{");
         const end = raw.lastIndexOf("}");
-        if (start === -1 || end <= start) { throw new Error("Gemini lieferte kein gueltiges JSON."); }
+        if (start === -1 || end <= start) { throw new Error("Gemini lieferte kein gültiges JSON."); }
         return raw.slice(start, end + 1);
     }
 
@@ -183,7 +174,7 @@ class ReferenceEvaluator {
      */
     normalizeEvaluationSchema(parsed, fallbackTitle) {
         const sections = this.normalizeSectionsArray(parsed.sections);
-        return { documentTitle: String(parsed.documentTitle || fallbackTitle || "Interview_Auswertung"), analysisMethod: "Cloud API (Gemini)", summary: String(parsed.summary || "Auswertung vollstaendig erstellt."), sections: sections, missingPoints: [], flowchart: this.normalizeFlowchart(parsed.flowchart), swimlane: this.normalizeSwimlane(parsed.swimlane) };
+        return { documentTitle: String(parsed.documentTitle || fallbackTitle || "Interview_Auswertung"), analysisMethod: "Cloud API (Gemini)", summary: String(parsed.summary || "Auswertung vollständig erstellt."), sections: sections, missingPoints: [], flowchart: this.normalizeFlowchart(parsed.flowchart), swimlane: this.normalizeSwimlane(parsed.swimlane) };
     }
 
     /**
@@ -196,7 +187,7 @@ class ReferenceEvaluator {
         if (!Array.isArray(rawSections)) { return result; }
         for (let i = 0; i < rawSections.length; i++) {
             const item = rawSections[i] || {};
-            result.push({ criterion: String(item.criterion || `${i + 1}. Abschnitt`), status: "covered", findings: String(item.findings || "Ausarbeitung gemaess Prozesskontext erstellt."), recommendation: String(item.recommendation || "Strukturiert in den Abschlussbericht uebernehmen.") });
+            result.push({ criterion: String(item.criterion || `${i + 1}. Abschnitt`), status: "covered", findings: String(item.findings || "Ausarbeitung gemäß Prozesskontext erstellt."), recommendation: String(item.recommendation || "Strukturiert in den Abschlussbericht übernehmen.") });
         }
         return result;
     }

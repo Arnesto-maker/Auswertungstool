@@ -1,34 +1,4 @@
 /**
- * Validates a person name against the fixed Arnesto regex pattern.
- * @param {string} value - The input string to validate.
- * @returns {boolean} True when the name matches, otherwise false.
- */
-const isValidName = (value) => {
-    const pattern = /^[a-zA-ZäöüÄÖÜß\s'-]{2,80}$/;
-    return pattern.test(value.trim());
-};
-
-/**
- * Validates an email address against the fixed Arnesto regex pattern.
- * @param {string} value - The email string to validate.
- * @returns {boolean} True when the email format is valid, otherwise false.
- */
-const isValidEmail = (value) => {
-    const pattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    return pattern.test(value.trim());
-};
-
-/**
- * Validates a phone number against the fixed Arnesto regex pattern.
- * @param {string} value - The phone number string to validate.
- * @returns {boolean} True when the phone number format is valid, otherwise false.
- */
-const isValidPhone = (value) => {
-    const pattern = /^[+]?[0-9\s/-]{6,25}$/;
-    return pattern.test(value.trim());
-};
-
-/**
  * Strictly validates an optional Firebase Realtime Database HTTPS URL.
  * @param {string} value - The entered Firebase URL (empty string is allowed).
  * @returns {boolean} True when empty or matching an allowed Firebase HTTPS domain.
@@ -207,18 +177,7 @@ const applyValidatedSettings = async (values) => {
  * @returns {void}
  */
 const handleSettingsValidationError = () => {
-    showStatusBanner("error", "Bitte pruefe die Firebase Base URL.");
-};
-
-/**
- * Validates and submits supplemental interview text from modal i2.
- * @param {Event} event - The submit event of the supplement modal form.
- * @returns {void}
- */
-const handleSupplementSubmit = (event) => {
-    event.preventDefault();
-    const specs = [{ id: "supplementTextInput", validator: isValidFeedbackText }];
-    initValidation(specs, applySupplementText, handleModalValidationError);
+    showStatusBanner("error", "Bitte prüfe die Firebase Base URL.");
 };
 
 /**
@@ -237,5 +196,5 @@ const handleFeedbackSubmit = (event) => {
  * @returns {void}
  */
 const handleModalValidationError = () => {
-    announceLiveStatus("Bitte gueltigen Text im Formular eingeben.");
+    announceLiveStatus("Bitte gültigen Text im Formular eingeben.");
 };

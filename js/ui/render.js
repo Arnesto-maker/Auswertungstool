@@ -65,7 +65,7 @@ const syncMobileMenuDom = () => {
     if (btn) {
         btn.classList.toggle("is-open", open);
         btn.setAttribute("aria-expanded", String(open));
-        btn.setAttribute("aria-label", resolveNavIcon(open, "Menue schliessen", "Menue oeffnen"));
+        btn.setAttribute("aria-label", resolveNavIcon(open, "Menü schließen", "Menü öffnen"));
     }
     if (layer) {
         layer.classList.toggle("is-open", open);
@@ -121,7 +121,7 @@ const buildStatusBannerMarkup = (type) => {
     if (type === "info") {
         iconPath = "assets/icons/icon-help.png";
     }
-    return `<div class="status-banner-content"><img class="icon-img-sm" src="${iconPath}" alt="Status"><span id="statusBannerText"></span></div><button type="button" class="btn" onclick="dismissStatusBanner()">Schliessen</button>`;
+    return `<div class="status-banner-content"><img class="icon-img-sm" src="${iconPath}" alt="Status"><span id="statusBannerText"></span></div><button type="button" class="btn" onclick="dismissStatusBanner()">Schließen</button>`;
 };
 
 /**
@@ -312,20 +312,7 @@ const announceLiveStatus = (message) => {
  * @returns {string} HTML markup for the BYOK modal dialog.
  */
 const buildByokModalHtml = () => {
-    return `<div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-ai-compare.png" alt="BYOK"><h2 id="modalTitle">Kein KI-Modell eingebunden</h2></div></div><p class="tutorial-subtext">Ohne eingebundenes KI-Modell ist keine Analyse moeglich. Bitte trage deinen Gemini API-Key in den Settings ein – er bleibt nur im Arbeitsspeicher dieses Browser-Tabs.</p><div class="modal-actions"><button type="button" class="btn" onclick="hideModalDialog()">Abbrechen</button><button type="button" class="btn btn-primary" onclick="openSettingsFromByok()">API-Key in Settings eintragen</button></div>`;
-};
-
-/**
- * Builds modal HTML for input i2 (supplementing missing mandatory points).
- * @param {Array<string>} missingPoints - List of missing mandatory criteria.
- * @returns {string} HTML markup for the supplement modal dialog.
- */
-const buildSupplementModalHtml = (missingPoints) => {
-    let listHtml = "";
-    for (let i = 0; i < missingPoints.length; i++) {
-        listHtml += `<li>${escapeUiText(missingPoints[i])}</li>`;
-    }
-    return `<form onsubmit="handleSupplementSubmit(event)" novalidate><div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-warning-gap.png" alt="Luecken"><h2 id="modalTitle">Fehlende Pflichtpunkte ergaenzen</h2></div></div><ul class="modal-list">${listHtml}</ul><div class="contact-input-parent"><label class="field-label" for="supplementTextInput">Ergaenzende Angaben fuer das Interview:</label><textarea id="supplementTextInput" class="textarea-input" placeholder="Z. B. Kosten- & Aufwandschaetzung: 4 Wochen Umsetzung, 180 EUR/Monat Betrieb." aria-invalid="false"></textarea><div id="supplementTextInputContainerError" class="error-message" aria-live="polite"><span>Bitte mindestens 3 Zeichen eingeben.</span></div></div><div class="modal-actions"><button type="button" class="btn" onclick="hideModalDialog()">Abbrechen</button><button type="submit" class="btn btn-primary">Uebernehmen &amp; neu auswerten</button></div></form>`;
+    return `<div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-ai-compare.png" alt="BYOK"><h2 id="modalTitle">Kein KI-Modell eingebunden</h2></div></div><p class="tutorial-subtext">Ohne eingebundenes KI-Modell ist keine Analyse möglich. Bitte trage deinen Gemini API-Key in den Settings ein – er bleibt nur im Arbeitsspeicher dieses Browser-Tabs.</p><div class="modal-actions"><button type="button" class="btn" onclick="hideModalDialog()">Abbrechen</button><button type="button" class="btn btn-primary" onclick="openSettingsFromByok()">API-Key in Settings eintragen</button></div>`;
 };
 
 /**
@@ -333,7 +320,7 @@ const buildSupplementModalHtml = (missingPoints) => {
  * @returns {string} HTML markup for the refinement feedback modal dialog.
  */
 const buildFeedbackModalHtml = () => {
-    return `<form onsubmit="handleFeedbackSubmit(event)" novalidate><div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-feedback-edit.png" alt="Nachjustieren"><h2 id="modalTitle">Auswertung nachjustieren</h2></div></div><div class="gemini-dropdown-row"><label class="checkbox-label"><input class="method-radio" type="radio" name="feedbackTarget" value="Inhalt" checked><span>Ziel: Inhalt (O4)</span></label><label class="checkbox-label"><input class="method-radio" type="radio" name="feedbackTarget" value="Design"><span>Ziel: Design (O5)</span></label></div><div class="contact-input-parent"><label class="field-label" for="feedbackTextInput">Konkretes Feedback:</label><textarea id="feedbackTextInput" class="textarea-input" placeholder="Z. B. Bitte kompakter darstellen oder staerker auf KPI fokussieren." aria-invalid="false"></textarea><div id="feedbackTextInputContainerError" class="error-message" aria-live="polite"><span>Bitte mindestens 3 Zeichen Feedback eingeben.</span></div></div><div class="modal-actions"><button type="button" class="btn" onclick="hideModalDialog()">Abbrechen</button><button type="submit" class="btn btn-primary">Nachjustieren starten</button></div></form>`;
+    return `<form onsubmit="handleFeedbackSubmit(event)" novalidate><div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-feedback-edit.png" alt="Nachjustieren"><h2 id="modalTitle">Auswertung nachjustieren</h2></div></div><div class="gemini-dropdown-row"><label class="checkbox-label"><input class="method-radio" type="radio" name="feedbackTarget" value="Inhalt" checked><span>Ziel: Inhalt (O4)</span></label><label class="checkbox-label"><input class="method-radio" type="radio" name="feedbackTarget" value="Design"><span>Ziel: Design (O5)</span></label></div><div class="contact-input-parent"><label class="field-label" for="feedbackTextInput">Konkretes Feedback:</label><textarea id="feedbackTextInput" class="textarea-input" placeholder="Z. B. Bitte kompakter darstellen oder stärker auf KPI fokussieren." aria-invalid="false"></textarea><div id="feedbackTextInputContainerError" class="error-message" aria-live="polite"><span>Bitte mindestens 3 Zeichen Feedback eingeben.</span></div></div><div class="modal-actions"><button type="button" class="btn" onclick="hideModalDialog()">Abbrechen</button><button type="submit" class="btn btn-primary">Nachjustieren starten</button></div></form>`;
 };
 
 /**
@@ -341,7 +328,7 @@ const buildFeedbackModalHtml = () => {
  * @returns {string} HTML markup for the reference source modal dialog.
  */
 const buildReferenceSourceModalHtml = () => {
-    return `<div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-plus.png" alt="Quelle"><h2 id="modalTitle">Referenz-Quelle waehlen</h2></div></div><p class="tutorial-subtext">Bis zu 3 Referenzen koennen gleichzeitig in den Saved-Slots vorgehalten werden.</p><div class="modal-actions"><button type="button" class="btn" onclick="chooseDragDropHint()">Drag &amp; Drop</button><button type="button" class="btn" onclick="chooseLocalReferenceFile()">Vom Rechner</button><button type="button" class="btn btn-primary" onclick="loadReferencesFromFirebaseModal()">Von Firebase Historie</button><button type="button" class="btn" onclick="hideModalDialog()">Schliessen</button></div>`;
+    return `<div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-plus.png" alt="Quelle"><h2 id="modalTitle">Referenz-Quelle wählen</h2></div></div><p class="tutorial-subtext">Bis zu 3 Referenzen können gleichzeitig in den Saved-Slots vorgehalten werden.</p><div class="modal-actions"><button type="button" class="btn" onclick="chooseDragDropHint()">Drag &amp; Drop</button><button type="button" class="btn" onclick="chooseLocalReferenceFile()">Vom Rechner</button><button type="button" class="btn btn-primary" onclick="loadReferencesFromFirebaseModal()">Von Firebase Historie</button><button type="button" class="btn" onclick="hideModalDialog()">Schließen</button></div>`;
 };
 
 /**
@@ -350,5 +337,5 @@ const buildReferenceSourceModalHtml = () => {
  * @returns {string} HTML markup for the export error modal dialog.
  */
 const buildExportErrorModalHtml = (message) => {
-    return `<div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-error.png" alt="Fehler"><h2 id="modalTitle">JPG-Erzeugung fehlgeschlagen</h2></div></div><p class="tutorial-subtext">${escapeUiText(message)}</p><div class="modal-actions"><button type="button" class="btn" onclick="goBackToVariantsFromError()">Zurueck zu Varianten</button><button type="button" class="btn btn-primary" onclick="retryImageExport()">Erneut versuchen</button></div>`;
+    return `<div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-error.png" alt="Fehler"><h2 id="modalTitle">JPG-Erzeugung fehlgeschlagen</h2></div></div><p class="tutorial-subtext">${escapeUiText(message)}</p><div class="modal-actions"><button type="button" class="btn" onclick="goBackToVariantsFromError()">Zurück zu Varianten</button><button type="button" class="btn btn-primary" onclick="retryImageExport()">Erneut versuchen</button></div>`;
 };

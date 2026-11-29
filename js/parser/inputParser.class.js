@@ -48,26 +48,17 @@ class InputParser {
     }
 
     /**
-     * Checks whether the uploaded file carries a .pdf extension.
-     * @param {Object} file - The uploaded File object.
-     * @returns {boolean} True for .pdf files, otherwise false.
-     */
-    isPdfFile(file) {
-        return this.getFileExtension(file.name) === "pdf";
-    }
-
-    /**
      * Evaluates decision e1 for valid format (.pdf/.md) and size between 1 byte and 10 MB.
      * @param {Object} file - The File object to validate.
      * @returns {Object} Validation result containing valid, errorCode, and message.
      */
     validateFile(file) {
         if (!file || !file.name) {
-            return { valid: false, errorCode: "a1", message: "Keine gueltige Datei ausgewaehlt." };
+            return { valid: false, errorCode: "a1", message: "Keine gültige Datei ausgewählt." };
         }
         const ext = this.getFileExtension(file.name);
         if (ext !== "pdf" && ext !== "md") {
-            return { valid: false, errorCode: "a1", message: "Ungueltiges Format: Bitte nur .pdf oder .md hochladen." };
+            return { valid: false, errorCode: "a1", message: "Ungültiges Format: Bitte nur .pdf oder .md hochladen." };
         }
         return this.validateFileSize(file.size);
     }
@@ -79,10 +70,10 @@ class InputParser {
      */
     validateFileSize(size) {
         if (typeof size !== "number" || size <= 0) {
-            return { valid: false, errorCode: "a1", message: "Die ausgewaehlte Datei ist leer (0 Bytes)." };
+            return { valid: false, errorCode: "a1", message: "Die ausgewählte Datei ist leer (0 Bytes)." };
         }
         if (size > this.maxBytes) {
-            return { valid: false, errorCode: "a1", message: "Datei zu gross: Maximal 10 MB erlaubt." };
+            return { valid: false, errorCode: "a1", message: "Datei zu groß: Maximal 10 MB erlaubt." };
         }
         return { valid: true, errorCode: "", message: "" };
     }
@@ -124,7 +115,7 @@ class InputParser {
     async parseMarkdownFile(file) {
         const text = await file.text();
         if (!this.hasReadableText(text)) {
-            return { ok: false, errorCode: "a1", message: "Die Markdown-Datei enthaelt keinen lesbaren Text." };
+            return { ok: false, errorCode: "a1", message: "Die Markdown-Datei enthält keinen lesbaren Text." };
         }
         return this.createParsedResult(file.name, "md", text, "", this.buildMarkdownPreviewHtml(text));
     }
@@ -138,13 +129,13 @@ class InputParser {
         try {
             const bytes = new Uint8Array(await file.arrayBuffer());
             if (!this.hasValidPdfHeader(bytes)) {
-                return { ok: false, errorCode: "a2", message: "Ungueltige PDF-Datei: Kein gueltiger %PDF-Header gefunden." };
+                return { ok: false, errorCode: "a2", message: "Ungültige PDF-Datei: Kein gültiger %PDF-Header gefunden." };
             }
             const base64 = this.encodeBytesToBase64(bytes);
             const previewHtml = this.buildPdfInfoPreviewHtml(file.name, bytes.length);
             return this.createParsedResult(file.name, "pdf", "", base64, previewHtml);
         } catch (error) {
-            return { ok: false, errorCode: "a2", message: "PDF konnte nicht eingelesen werden. Bitte gueltige PDF waehlen." };
+            return { ok: false, errorCode: "a2", message: "PDF konnte nicht eingelesen werden. Bitte gültige PDF wählen." };
         }
     }
 
@@ -198,7 +189,7 @@ class InputParser {
     buildPdfInfoPreviewHtml(fileName, byteSize) {
         const kb = Math.max(1, Math.round(byteSize / 1024));
         const safeName = this.escapeHtml(fileName);
-        return `<h3>PDF-Dokument bereit</h3><p><strong>Datei:</strong> ${safeName}</p><p><strong>Groesse:</strong> ${kb} KB</p><p>Dieses PDF wird ohne externe Bibliothek direkt nativ von der Gemini API gelesen (inklusive Tabellen, Grafiken und Layout).</p>`;
+        return `<h3>PDF-Dokument bereit</h3><p><strong>Datei:</strong> ${safeName}</p><p><strong>Größe:</strong> ${kb} KB</p><p>Dieses PDF wird ohne externe Bibliothek direkt nativ von der Gemini API gelesen (inklusive Tabellen, Grafiken und Layout).</p>`;
     }
 
     /**
