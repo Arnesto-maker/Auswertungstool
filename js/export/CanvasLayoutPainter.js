@@ -1,36 +1,38 @@
 /**
- * Paints a pre-measured 1:1 evaluation layout (header, summary, cards, diagrams, footer) onto Canvas 2D.
+ * Paints a single pre-measured 1:1 thematic page (cover or continuation header, summary, cards, diagrams, footer) onto Canvas 2D.
  */
 class CanvasLayoutPainter {
     /**
-     * Initializes high-resolution canvas width, margins, and content column width.
+     * Initializes high-resolution A4-proportioned canvas width, margins, and content column width.
      */
     constructor() {
         this.width = 1200;
         this.padX = 56;
         this.padY = 52;
         this.contentW = 1088;
+        this.minPageHeight = 1480;
     }
 
     /**
-     * Paints the entire planned layout onto the resized canvas matching the HTML variant 1:1.
+     * Paints a complete thematic page sheet matching the HTML preview container 1:1.
      * @param {CanvasRenderingContext2D} ctx - 2D canvas context.
-     * @param {Object} plan - Pre-measured render plan from ImageExporter.
+     * @param {Object} plan - Pre-measured page render plan from ImageExporter.
      * @param {Object} profile - Variant color and font profile.
      * @param {FlowchartCanvasRenderer} renderer - Shared diagram canvas renderer.
      * @returns {void}
      */
-    paintFullDocument(ctx, plan, profile, renderer) {
+    paintPage(ctx, plan, profile, renderer) {
+        const pageH = Math.ceil(plan.canvasHeight);
         ctx.fillStyle = profile.bg;
-        ctx.fillRect(0, 0, plan.width, Math.ceil(plan.totalHeight));
+        ctx.fillRect(0, 0, plan.width, pageH);
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
         let y = this.paintHeader(ctx, plan.header, profile, plan.metrics, this.padY);
-        y = this.paintSummary(ctx, plan.summary, profile, plan.metrics, y + 24) + 28;
+        if (plan.summary) { y = this.paintSummary(ctx, plan.summary, profile, plan.metrics, y + 24) + 28; } else { y += 26; }
         for (let i = 0; i < plan.cards.length; i++) {
             y = this.paintSectionCard(ctx, plan.cards[i], profile, plan.metrics, renderer, y) + 24;
         }
-        this.paintFooter(ctx, plan.footer, profile, plan.metrics, y);
+        this.paintFooter(ctx, plan.footer, profile, plan.metrics, pageH - this.padY - plan.footer.height);
     }
 
     /**
@@ -52,7 +54,7 @@ class CanvasLayoutPainter {
     }
 
     /**
-     * Paints the top document header with kicker, title, subtitle, and accent underline.
+     * Paints either the full page-1 cover header or a compact continuation page header.
      * @param {CanvasRenderingContext2D} ctx - 2D canvas context.
      * @param {Object} header - Planned header block.
      * @param {Object} p - Variant color and font profile.
@@ -63,20 +65,20 @@ class CanvasLayoutPainter {
     paintHeader(ctx, header, p, m, startY) {
         ctx.font = `700 ${m.meta - 1}px ${p.font}`;
         ctx.fillStyle = p.accent;
-        ctx.fillText("ERGEBNISSE ZUM FALL", this.padX, startY);
-        ctx.font = `700 ${m.title}px ${p.font}`;
-        ctx.fillStyle = p.text;
-        let y = this.drawLineStack(ctx, header.titleLines, this.padX, startY + 28, m.title + 8);
-        ctx.font = `400 ${m.meta}px ${p.font}`;
-        ctx.fillStyle = p.muted;
+        ctx.fillText(header.kicker, this.padX, startY);
+        let y = startY + 28;
+        if (header.titleLines.length > 0) {
+            ctx.font = `700 ${m.title}px ${p.font}`; ctx.fillStyle = p.text;
+            y = this.drawLineStack(ctx, header.titleLines, this.padX, y, m.title + 8);
+        }
+        ctx.font = `400 ${m.meta}px ${p.font}`; ctx.fillStyle = p.muted;
         y = this.drawLineStack(ctx, header.subLines, this.padX, y, m.meta + 8);
-        ctx.fillStyle = p.accent;
-        ctx.fillRect(this.padX, y + 10, this.contentW, 3);
+        ctx.fillStyle = p.accent; ctx.fillRect(this.padX, y + 10, this.contentW, 3);
         return startY + header.height;
     }
 
     /**
-     * Paints the rounded highlighted summary box with coral left-bordered bullet rows.
+     * Paints the rounded highlighted summary box with accent-bordered vertical rows.
      * @param {CanvasRenderingContext2D} ctx - 2D canvas context.
      * @param {Object} summary - Planned summary block.
      * @param {Object} p - Variant color and font profile.
@@ -214,7 +216,7 @@ class CanvasLayoutPainter {
     }
 
     /**
-     * Paints the document footer with accent top divider and left/right captions.
+     * Paints the numbered page footer with accent top divider and left/right captions.
      * @param {CanvasRenderingContext2D} ctx - 2D canvas context.
      * @param {Object} footer - Planned footer strings.
      * @param {Object} p - Variant profile.

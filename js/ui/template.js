@@ -4,12 +4,7 @@
  * @returns {string} The safely escaped string.
  */
 const escapeUiText = (value) => {
-    return String(value || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
+    return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 };
 
 /**
@@ -18,9 +13,7 @@ const escapeUiText = (value) => {
  * @returns {string} Relative path to the PNG icon asset.
  */
 const getFileTypeIconPath = (fileType) => {
-    if (fileType === "pdf") {
-        return "assets/icons/icon-pdf.png";
-    }
+    if (fileType === "pdf") { return "assets/icons/icon-pdf.png"; }
     return "assets/icons/icon-md.png";
 };
 
@@ -47,9 +40,7 @@ const buildHeaderTemplate = (activeFrame) => {
  * @returns {string} The selected string value.
  */
 const resolveNavIcon = (isActive, activePath, idlePath) => {
-    if (isActive) {
-        return activePath;
-    }
+    if (isActive) { return activePath; }
     return idlePath;
 };
 
@@ -59,9 +50,7 @@ const resolveNavIcon = (isActive, activePath, idlePath) => {
  * @returns {string} The string " is-active" or an empty string.
  */
 const resolveActiveClass = (isActive) => {
-    if (isActive) {
-        return " is-active";
-    }
+    if (isActive) { return " is-active"; }
     return "";
 };
 
@@ -377,12 +366,27 @@ const buildVariantTabsHtml = (variants, selectedIndex) => {
 };
 
 /**
- * Builds the HTML template for Frame 7 (1:1 JPG export preview and download).
- * @param {Object} exportResult - Result object returned by ImageExporter.
+ * Builds the HTML template for Frame 7 (multi-page 1:1 JPG gallery and downloads).
+ * @param {Object} exportResult - Multi-page bundle returned by ImageExporter.
  * @returns {string} HTML markup for Frame 7.
  */
 const buildFrame7Template = (exportResult) => {
-    const fileName = escapeUiText((exportResult && exportResult.fileName) || "Auswertung.jpg");
-    const imgSrc = (exportResult && exportResult.dataUrl) || "";
-    return `<section class="export-card"><img class="icon-img-lg" src="assets/icons/icon-check-confirm.png" alt="Erfolgreich"><h1 class="panel-title">JPG erfolgreich erstellt</h1><p class="export-filename">${fileName}</p><div class="export-jpg-frame"><img id="exportJpgPreview" class="export-jpg-preview" src="${imgSrc}" alt="Exportierte 1:1 JPG-Vorschau"></div><button type="button" class="btn btn-primary export-primary-btn" onclick="triggerImageDownload()"><img class="icon-img-sm" src="assets/icons/icon-download-pdf.png" alt=""><span>JPG herunterladen</span></button><div class="export-secondary-row"><button type="button" class="btn" onclick="triggerPrintDialog()">Druckansicht (A4)</button><button type="button" class="btn" onclick="goBackToVariants()">Zurueck zu Varianten</button><button type="button" class="btn" onclick="startNewEvaluation()">Neue Auswertung</button></div></section>`;
+    const pages = (exportResult && Array.isArray(exportResult.pages) && exportResult.pages) || [];
+    const count = pages.length;
+    const heading = resolveNavIcon(count === 1, "1 JPG-Seite erfolgreich erstellt", `${count} JPG-Seiten erfolgreich erstellt`);
+    return `<section class="export-card"><img class="icon-img-lg" src="assets/icons/icon-check-confirm.png" alt="Erfolgreich"><h1 class="panel-title">${heading}</h1><p class="export-filename">Jede thematische Seite als einzelnes JPG oder alle Seiten gesammelt herunterladen.</p><button type="button" class="btn btn-primary export-primary-btn" onclick="triggerAllImagesDownload()"><img class="icon-img-sm" src="assets/icons/icon-download-pdf.png" alt=""><span>Alle JPGs herunterladen (${count})</span></button><div class="export-pages-grid">${buildExportPageCardsHtml(pages)}</div><div class="export-secondary-row"><button type="button" class="btn" onclick="triggerPrintDialog()">Druckansicht (A4)</button><button type="button" class="btn" onclick="goBackToVariants()">Zurueck zu Varianten</button><button type="button" class="btn" onclick="startNewEvaluation()">Neue Auswertung</button></div></section>`;
+};
+
+/**
+ * Renders individual preview and download cards for every exported JPG page.
+ * @param {Array<Object>} pages - Array of exported page JPG objects.
+ * @returns {string} HTML markup for all page download cards.
+ */
+const buildExportPageCardsHtml = (pages) => {
+    let html = "";
+    for (let i = 0; i < pages.length; i++) {
+        const p = pages[i];
+        html += `<article class="export-page-card"><span class="export-page-title">Seite ${p.pageNum} / ${p.totalPages}: ${escapeUiText(p.pageTitle)}</span><div class="export-page-thumb-box"><img class="export-page-thumb" src="${p.dataUrl}" alt="Vorschau Seite ${p.pageNum}"></div><span class="export-filename">${escapeUiText(p.fileName)}</span><button type="button" class="btn" onclick="triggerSingleImageDownload(${i})">Seite ${p.pageNum} herunterladen</button></article>`;
+    }
+    return html;
 };

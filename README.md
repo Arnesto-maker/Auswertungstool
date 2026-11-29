@@ -13,7 +13,7 @@
 Instead of hardcoding brittle offline evaluation rules, the application separates **intelligence** from **presentation**:
 
 1. **AI handles reasoning and structure:** The connected Gemini model analyzes the uploaded interview against the reference and returns a strict JSON payload containing the bulleted executive summary, all completed evaluation sections, a process flowchart graph (`start`, `process`, `decision`, `end` nodes plus labeled edges), and a swimlane matrix (lanes, phases, and activities).
-2. **The browser app handles visualization and export:** The frontend validates and sanitizes the JSON, lays out and draws the flowchart and swimlane 1:1 on an HTML5 Canvas for live layout previews, and renders the chosen layout variant 1:1 into a downloadable high-resolution JPG image.
+2. **The browser app handles visualization and export:** The frontend validates and sanitizes the JSON, groups sections and diagrams into balanced thematic page containers (typically 1.0 to 1.5 A4 pages per sheet), renders live multi-page previews, and exports each page 1:1 as an individual downloadable high-resolution JPG image.
 3. **Zero-secret client architecture:** No API keys, credentials, or private documents are stored in the repository. Every user brings their own key, which stays strictly in volatile browser tab memory (RAM) and is never written to `localStorage`, `sessionStorage`, or HTML attributes.
 
 ---

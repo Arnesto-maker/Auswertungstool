@@ -1,34 +1,36 @@
 /**
- * Measures and renders a 1:1 high-resolution JPG image matching the selected evaluation layout variant.
+ * Renders every thematic evaluation page 1:1 as an individual high-resolution JPG image.
  */
 class ImageExporter {
     /**
-     * Initializes canvas ID, JPEG quality, max height guard, painter, and diagram renderer.
+     * Initializes canvas ID, JPEG quality, max page height guard, painter, diagram renderer, and variant builder.
      */
     constructor() {
         this.canvasId = "pdfWorkCanvas";
         this.quality = 0.94;
-        this.maxHeight = 12000;
+        this.maxPageHeight = 3200;
         this.painter = new CanvasLayoutPainter();
         this.diagramRenderer = new FlowchartCanvasRenderer();
         this.variantBuilder = new VariantBuilder();
     }
 
     /**
-     * Builds a sanitized JPG download filename derived from the document title.
-     * @param {string} documentTitle - The document title string.
-     * @returns {string} The safe JPG filename string.
+     * Builds a sanitized per-page JPG download filename derived from title and page number.
+     * @param {string} documentTitle - Document title string.
+     * @param {number} pageNum - 1-based page number.
+     * @param {number} totalPages - Total count of generated pages.
+     * @returns {string} Safe JPG filename string.
      */
-    buildFilename(documentTitle) {
-        const cleaned = String(documentTitle || "Interview_Fall").replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
-        if (cleaned === "") { return "Auswertung.jpg"; }
-        return `${cleaned}_Auswertung.jpg`;
+    buildPageFilename(documentTitle, pageNum, totalPages) {
+        const cleaned = String(documentTitle || "Interview_Fall").replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "Auswertung";
+        if (totalPages <= 1) { return `${cleaned}_Auswertung.jpg`; }
+        return `${cleaned}_Seite_${String(pageNum).padStart(2, "0")}.jpg`;
     }
 
     /**
      * Selects the matching styling profile from VariantBuilder for the active tab index.
      * @param {number} variantIndex - Zero-based variant index (0 through 2).
-     * @returns {Object} The resolved variant profile object.
+     * @returns {Object} Resolved variant profile object.
      */
     resolveProfile(variantIndex) {
         const profiles = this.variantBuilder.profiles;
@@ -37,25 +39,56 @@ class ImageExporter {
     }
 
     /**
-     * Executes operation O6 and renders the chosen layout variant 1:1 into a JPG Blob and data URL.
-     * @param {Object} evaluation - The normalized evaluation JSON object.
-     * @param {number} variantIndex - The selected variant index (0 through 2).
+     * Executes operation O6 and renders every thematic page 1:1 into separate downloadable JPGs.
+     * @param {Object} evaluation - Normalized evaluation JSON object.
+     * @param {number} variantIndex - Selected variant index (0 through 2).
      * @param {string} designFeedback - Optional design refinement note.
-     * @returns {Object} Export result containing ok, blob, dataUrl, fileName, byteSize, width, and height.
+     * @returns {Object} Export bundle with ok, pages array, totalPages, and aggregate byteSize.
      */
     generateImage(evaluation, variantIndex, designFeedback) {
         try {
             const target = this.getExportCanvas();
             if (!target) { return this.buildErrorResult(); }
             const profile = this.resolveProfile(variantIndex);
-            const plan = this.buildRenderPlan(target.ctx, evaluation, profile, designFeedback);
-            target.canvas.width = plan.width;
-            target.canvas.height = Math.min(this.maxHeight, Math.ceil(plan.totalHeight));
-            this.painter.paintFullDocument(target.ctx, plan, profile, this.diagramRenderer);
-            return this.encodeCanvasToJpg(target.canvas, evaluation.documentTitle);
+            const grouped = this.variantBuilder.groupEvaluationPages(evaluation);
+            const pages = this.renderAllPages(target, evaluation, grouped, profile, designFeedback);
+            return this.buildSuccessBundle(pages);
         } catch (error) {
             return this.buildErrorResult();
         }
+    }
+
+    /**
+     * Iterates over all grouped pages and encodes each page canvas to an individual JPG object.
+     * @param {Object} target - Object with canvas and ctx.
+     * @param {Object} evaluation - Normalized evaluation JSON.
+     * @param {Array<Object>} grouped - Page descriptors from VariantBuilder.
+     * @param {Object} profile - Variant color and font profile.
+     * @param {string} designFeedback - Optional design feedback string.
+     * @returns {Array<Object>} Array of rendered page JPG export objects.
+     */
+    renderAllPages(target, evaluation, grouped, profile, designFeedback) {
+        const pages = [];
+        for (let i = 0; i < grouped.length; i++) {
+            const plan = this.buildPageRenderPlan(target.ctx, evaluation, grouped[i], profile, designFeedback);
+            target.canvas.width = plan.width;
+            target.canvas.height = Math.min(this.maxPageHeight, Math.ceil(plan.canvasHeight));
+            this.painter.paintPage(target.ctx, plan, profile, this.diagramRenderer);
+            pages.push(this.encodePageCanvasToJpg(target.canvas, evaluation.documentTitle, grouped[i]));
+        }
+        return pages;
+    }
+
+    /**
+     * Wraps all rendered page JPGs into the normalized multi-page export bundle.
+     * @param {Array<Object>} pages - Rendered page JPG objects.
+     * @returns {Object} Complete multi-page export bundle.
+     */
+    buildSuccessBundle(pages) {
+        let totalBytes = 0;
+        for (let i = 0; i < pages.length; i++) { totalBytes += pages[i].byteSize; }
+        const first = pages[0];
+        return { ok: true, pages: pages, totalPages: pages.length, fileName: first.fileName, dataUrl: first.dataUrl, blob: first.blob, byteSize: totalBytes, width: first.width, height: first.height };
     }
 
     /**
@@ -72,21 +105,22 @@ class ImageExporter {
     }
 
     /**
-     * Encodes the painted canvas into a JPEG data URL and downloadable Blob object.
-     * @param {HTMLCanvasElement} canvas - The rendered workspace canvas.
-     * @param {string} documentTitle - The document title for filename creation.
-     * @returns {Object} Completed image export result object.
+     * Encodes the currently painted page canvas into a JPEG data URL and Blob.
+     * @param {HTMLCanvasElement} canvas - Rendered workspace canvas.
+     * @param {string} documentTitle - Document title for filename creation.
+     * @param {Object} page - Page descriptor containing pageNum, totalPages, and pageTitle.
+     * @returns {Object} Single page JPG descriptor.
      */
-    encodeCanvasToJpg(canvas, documentTitle) {
+    encodePageCanvasToJpg(canvas, documentTitle, page) {
         const dataUrl = canvas.toDataURL("image/jpeg", this.quality);
         const bytes = this.decodeDataUrlBytes(dataUrl);
         const blob = new Blob([bytes], { type: "image/jpeg" });
-        return { ok: true, blob: blob, dataUrl: dataUrl, fileName: this.buildFilename(documentTitle), byteSize: bytes.length, width: canvas.width, height: canvas.height };
+        return { pageNum: page.pageNum, totalPages: page.totalPages, pageTitle: page.pageTitle, blob: blob, dataUrl: dataUrl, fileName: this.buildPageFilename(documentTitle, page.pageNum, page.totalPages), byteSize: bytes.length, width: canvas.width, height: canvas.height };
     }
 
     /**
      * Decodes a base64 JPEG data URL into a binary Uint8Array without external libraries.
-     * @param {string} dataUrl - The data:image/jpeg;base64 string.
+     * @param {string} dataUrl - Base64 JPEG data URL string.
      * @returns {Uint8Array} Decoded binary JPEG byte buffer.
      */
     decodeDataUrlBytes(dataUrl) {
@@ -99,14 +133,17 @@ class ImageExporter {
     }
 
     /**
-     * Evaluates decision e7 to confirm that the generated JPG image is valid and downloadable.
-     * @param {Object} exportResult - Return object produced by generateImage.
-     * @returns {boolean} True when status, JPEG data URL, filename, and byte size are valid.
+     * Evaluates decision e7 to confirm that every generated page JPG is valid and downloadable.
+     * @param {Object} exportResult - Return bundle produced by generateImage.
+     * @returns {boolean} True when at least one valid JPG page exists and all pages pass checks.
      */
     validateImageOutput(exportResult) {
-        const validUrl = Boolean(exportResult && typeof exportResult.dataUrl === "string" && exportResult.dataUrl.indexOf("data:image/jpeg;base64,") === 0);
-        const validName = Boolean(exportResult && typeof exportResult.fileName === "string" && exportResult.fileName.slice(-4) === ".jpg");
-        return Boolean(validUrl && validName && exportResult.ok && exportResult.byteSize >= 100);
+        if (!exportResult || !exportResult.ok || !Array.isArray(exportResult.pages) || exportResult.pages.length === 0) { return false; }
+        for (let i = 0; i < exportResult.pages.length; i++) {
+            const p = exportResult.pages[i];
+            if (!p || p.byteSize < 100 || String(p.dataUrl || "").indexOf("data:image/jpeg;base64,") !== 0 || String(p.fileName || "").slice(-4) !== ".jpg") { return false; }
+        }
+        return true;
     }
 
     /**
@@ -114,7 +151,7 @@ class ImageExporter {
      * @returns {Object} Failed export result object.
      */
     buildErrorResult() {
-        return { ok: false, blob: null, dataUrl: "", fileName: "", byteSize: 0, width: 0, height: 0 };
+        return { ok: false, pages: [], totalPages: 0, blob: null, dataUrl: "", fileName: "", byteSize: 0, width: 0, height: 0 };
     }
 
     /**
@@ -134,50 +171,58 @@ class ImageExporter {
     }
 
     /**
-     * Measures every visual block ahead of time so canvas height fits content accurately.
-     * @param {CanvasRenderingContext2D} ctx - 2D canvas context used for text measurement.
-     * @param {Object} evaluation - Normalized evaluation JSON object.
-     * @param {Object} profile - Active variant color and font profile.
-     * @param {string} designFeedback - Optional design refinement string.
-     * @returns {Object} Complete measured render plan with exact total height.
-     */
-    buildRenderPlan(ctx, evaluation, profile, designFeedback) {
-        const m = this.resolveMetrics(designFeedback);
-        const header = this.planHeader(ctx, evaluation, profile, m);
-        const summary = this.planSummary(ctx, evaluation.summary, profile, m);
-        const cards = this.planAllCards(ctx, evaluation, profile, m);
-        const footer = this.planFooter(evaluation, profile, designFeedback, m);
-        const totalHeight = this.sumPlanHeight(header, summary, cards, footer);
-        return { width: this.painter.width, totalHeight: totalHeight, metrics: m, header: header, summary: summary, cards: cards, footer: footer };
-    }
-
-    /**
-     * Sums vertical heights of all planned document blocks plus outer margins.
-     * @param {Object} header - Planned header block.
-     * @param {Object} summary - Planned summary block.
-     * @param {Array<Object>} cards - Planned section card blocks.
-     * @param {Object} footer - Planned footer block.
-     * @returns {number} Total required canvas height in pixels.
-     */
-    sumPlanHeight(header, summary, cards, footer) {
-        let total = this.painter.padY + header.height + 24 + summary.height + 28;
-        for (let i = 0; i < cards.length; i++) { total += cards[i].totalHeight + 24; }
-        return total + footer.height + this.painter.padY;
-    }
-
-    /**
-     * Plans wrapped lines and height for the top document header block.
+     * Measures all blocks belonging to a single thematic page before painting it.
      * @param {CanvasRenderingContext2D} ctx - 2D canvas context.
      * @param {Object} evaluation - Evaluation JSON object.
-     * @param {Object} profile - Variant design profile.
-     * @param {Object} m - Active typography metrics.
-     * @returns {Object} Planned header geometry and lines.
+     * @param {Object} page - Grouped page descriptor.
+     * @param {Object} profile - Variant color and font profile.
+     * @param {string} designFeedback - Optional design refinement string.
+     * @returns {Object} Complete measured render plan for one page.
      */
-    planHeader(ctx, evaluation, profile, m) {
+    buildPageRenderPlan(ctx, evaluation, page, profile, designFeedback) {
+        const m = this.resolveMetrics(designFeedback);
+        const header = this.planPageHeader(ctx, evaluation, page, profile, m);
+        let summary = null;
+        if (page.includeSummary) { summary = this.planSummary(ctx, evaluation.summary, profile, m); }
+        const cards = this.planPageCards(ctx, evaluation, page.items, profile, m);
+        const footer = this.planFooter(evaluation, profile, designFeedback, page, m);
+        const canvasHeight = this.sumPageHeight(header, summary, cards, footer);
+        return { width: this.painter.width, canvasHeight: canvasHeight, metrics: m, header: header, summary: summary, cards: cards, footer: footer };
+    }
+
+    /**
+     * Computes vertical height of one page respecting the minimum A4 sheet proportion.
+     * @param {Object} header - Planned header block.
+     * @param {Object|null} summary - Planned summary block or null.
+     * @param {Array<Object>} cards - Planned section cards for this page.
+     * @param {Object} footer - Planned footer block.
+     * @returns {number} Required page canvas height in pixels.
+     */
+    sumPageHeight(header, summary, cards, footer) {
+        let total = this.painter.padY + header.height + 26;
+        if (summary) { total += summary.height + 26; }
+        for (let i = 0; i < cards.length; i++) { total += cards[i].totalHeight + 24; }
+        return Math.max(this.painter.minPageHeight, total + footer.height + this.painter.padY);
+    }
+
+    /**
+     * Plans cover or continuation header lines and height for one page.
+     * @param {CanvasRenderingContext2D} ctx - 2D canvas context.
+     * @param {Object} evaluation - Evaluation JSON object.
+     * @param {Object} page - Grouped page descriptor.
+     * @param {Object} profile - Variant design profile.
+     * @param {Object} m - Typography metrics.
+     * @returns {Object} Planned header geometry and text lines.
+     */
+    planPageHeader(ctx, evaluation, page, profile, m) {
+        const kicker = `ERGEBNISSE ZUM FALL · SEITE ${page.pageNum} / ${page.totalPages}`;
+        if (!page.includeHeader) {
+            const subLines = this.painter.wrapCanvasText(ctx, `Loesungen: ${evaluation.documentTitle || "Auswertung"} – ${page.pageTitle}`, this.painter.contentW, `400 ${m.meta}px ${profile.font}`);
+            return { kicker: kicker, titleLines: [], subLines: subLines, height: 28 + subLines.length * (m.meta + 8) + 20 };
+        }
         const titleLines = this.painter.wrapCanvasText(ctx, `Loesungen: ${evaluation.documentTitle || "Auswertung"}`, this.painter.contentW, `700 ${m.title}px ${profile.font}`);
-        const subText = `${profile.name} – ${profile.subtitle} | ${evaluation.analysisMethod}`;
-        const subLines = this.painter.wrapCanvasText(ctx, subText, this.painter.contentW, `400 ${m.meta}px ${profile.font}`);
-        return { titleLines: titleLines, subLines: subLines, height: 28 + titleLines.length * (m.title + 8) + subLines.length * (m.meta + 8) + 22 };
+        const subLines = this.painter.wrapCanvasText(ctx, `${profile.name} – ${profile.subtitle} | ${evaluation.analysisMethod}`, this.painter.contentW, `400 ${m.meta}px ${profile.font}`);
+        return { kicker: kicker, titleLines: titleLines, subLines: subLines, height: 28 + titleLines.length * (m.title + 8) + subLines.length * (m.meta + 8) + 22 };
     }
 
     /**
@@ -185,11 +230,11 @@ class ImageExporter {
      * @param {CanvasRenderingContext2D} ctx - 2D canvas context.
      * @param {string} summaryText - Raw summary text from evaluation.
      * @param {Object} profile - Variant design profile.
-     * @param {Object} m - Active typography metrics.
+     * @param {Object} m - Typography metrics.
      * @returns {Object} Planned summary items and box height.
      */
     planSummary(ctx, summaryText, profile, m) {
-        const rawLines = this.splitStructuredLines(summaryText, true);
+        const rawLines = this.variantBuilder.splitLines(summaryText, true);
         const items = [];
         let h = 36;
         for (let i = 0; i < rawLines.length; i++) {
@@ -204,25 +249,6 @@ class ImageExporter {
     }
 
     /**
-     * Splits inline list separators into trimmed non-empty lines via a classic loop.
-     * @param {string} text - Raw summary or findings string.
-     * @param {boolean} isSummary - True to apply summary-specific separators.
-     * @returns {Array<string>} Array of trimmed non-empty lines.
-     */
-    splitStructuredLines(text, isSummary) {
-        let norm = String(text || "");
-        if (isSummary) { norm = norm.replace(/\s+\|\s+/g, "\n- ").replace(/;\s+/g, "\n- ").replace(/\s+->\s+/g, "\n- "); }
-        else { norm = norm.replace(/\s+\|\s+/g, "\n"); }
-        const parts = norm.replace(/\s+(\d+\.\s+)/g, "\n$1").split(/\r?\n/);
-        const out = [];
-        for (let i = 0; i < parts.length; i++) {
-            const t = parts[i].trim();
-            if (t !== "") { out.push(t); }
-        }
-        return out;
-    }
-
-    /**
      * Checks whether a list line represents a subheading ending with a colon.
      * @param {string} line - Trimmed single line.
      * @returns {boolean} True for subheading lines, otherwise false.
@@ -232,63 +258,42 @@ class ImageExporter {
     }
 
     /**
-     * Plans all evaluation section cards plus any unplaced standalone diagram cards.
+     * Plans all section or standalone diagram cards assigned to a single page.
      * @param {CanvasRenderingContext2D} ctx - 2D canvas context.
-     * @param {Object} evaluation - Normalized evaluation JSON object.
+     * @param {Object} evaluation - Evaluation JSON object.
+     * @param {Array<Object>} items - Page items from VariantBuilder.
      * @param {Object} profile - Variant design profile.
-     * @param {Object} m - Active typography metrics.
-     * @returns {Array<Object>} Ordered list of planned section cards.
+     * @param {Object} m - Typography metrics.
+     * @returns {Array<Object>} Planned card descriptors for this page.
      */
-    planAllCards(ctx, evaluation, profile, m) {
+    planPageCards(ctx, evaluation, items, profile, m) {
         const cards = [];
-        const placed = { flow: false, swim: false };
-        for (let i = 0; i < evaluation.sections.length; i++) {
-            const sec = evaluation.sections[i];
-            const diag = this.matchSectionDiagram(sec.criterion, evaluation, placed, m.diagramW);
-            cards.push(this.planSingleCard(ctx, sec, diag, profile, m));
+        for (let i = 0; i < items.length; i++) {
+            const diag = this.buildDiagramPlan(items[i].diagramKind, evaluation, m.diagramW);
+            if (items[i].kind === "diagram") {
+                cards.push({ kicker: items[i].title, diagram: diag, rows: [], noteLines: [], cardHeight: diag.h + 44, totalHeight: diag.h + 78 });
+            } else {
+                cards.push(this.planSingleCard(ctx, items[i].section, diag, profile, m));
+            }
         }
-        this.appendUnplacedDiagramCards(cards, evaluation, placed, m);
         return cards;
     }
 
     /**
-     * Matches an evaluation section heading to the AI flowchart or swimlane once.
-     * @param {string} criterion - Section heading text.
-     * @param {Object} evaluation - Evaluation JSON with flowchart and swimlane.
-     * @param {Object} placed - Placement tracker object.
-     * @param {number} diagramW - Target diagram width inside cards.
-     * @returns {Object|null} Diagram placement object or null.
+     * Measures a matched flowchart or swimlane diagram box for canvas placement.
+     * @param {string} kind - Diagram kind ("flow", "swim", or "").
+     * @param {Object} evaluation - Evaluation JSON holding flowchart and swimlane.
+     * @param {number} diagramW - Target diagram width in pixels.
+     * @returns {Object|null} Measured diagram placement object or null.
      */
-    matchSectionDiagram(criterion, evaluation, placed, diagramW) {
-        const lower = String(criterion || "").toLowerCase();
-        if (lower.indexOf("fluss") !== -1 && !placed.flow && evaluation.flowchart) {
-            placed.flow = true;
+    buildDiagramPlan(kind, evaluation, diagramW) {
+        if (kind === "flow" && evaluation.flowchart) {
             return { kind: "flow", data: evaluation.flowchart, w: diagramW, h: this.diagramRenderer.measureFlowchartHeight(evaluation.flowchart, diagramW) };
         }
-        if (lower.indexOf("swimlane") !== -1 && !placed.swim && evaluation.swimlane) {
-            placed.swim = true;
+        if (kind === "swim" && evaluation.swimlane) {
             return { kind: "swim", data: evaluation.swimlane, w: diagramW, h: this.diagramRenderer.measureSwimlaneHeight(evaluation.swimlane, diagramW) };
         }
         return null;
-    }
-
-    /**
-     * Appends standalone diagram cards when no section title matched flowchart or swimlane.
-     * @param {Array<Object>} cards - Target card plan array.
-     * @param {Object} evaluation - Evaluation JSON with flowchart and swimlane.
-     * @param {Object} placed - Placement tracker object.
-     * @param {Object} m - Active typography metrics.
-     * @returns {void}
-     */
-    appendUnplacedDiagramCards(cards, evaluation, placed, m) {
-        if (!placed.flow && evaluation.flowchart) {
-            const h = this.diagramRenderer.measureFlowchartHeight(evaluation.flowchart, m.diagramW);
-            cards.push({ kicker: "FLUSSDIAGRAMM", diagram: { kind: "flow", data: evaluation.flowchart, w: m.diagramW, h: h }, rows: [], noteLines: [], cardHeight: h + 44, totalHeight: h + 80 });
-        }
-        if (!placed.swim && evaluation.swimlane) {
-            const h = this.diagramRenderer.measureSwimlaneHeight(evaluation.swimlane, m.diagramW);
-            cards.push({ kicker: "SWIMLANE", diagram: { kind: "swim", data: evaluation.swimlane, w: m.diagramW, h: h }, rows: [], noteLines: [], cardHeight: h + 44, totalHeight: h + 80 });
-        }
     }
 
     /**
@@ -297,7 +302,7 @@ class ImageExporter {
      * @param {Object} section - Evaluation section object.
      * @param {Object|null} diagram - Matched diagram descriptor or null.
      * @param {Object} profile - Variant design profile.
-     * @param {Object} m - Active typography metrics.
+     * @param {Object} m - Typography metrics.
      * @returns {Object} Planned section card geometry and lines.
      */
     planSingleCard(ctx, section, diagram, profile, m) {
@@ -315,11 +320,11 @@ class ImageExporter {
      * @param {CanvasRenderingContext2D} ctx - 2D canvas context.
      * @param {string} findingsText - Raw findings text.
      * @param {Object} profile - Variant design profile.
-     * @param {Object} m - Active typography metrics.
+     * @param {Object} m - Typography metrics.
      * @returns {Array<Object>} Planned row descriptors with text lines and heights.
      */
     planCardRows(ctx, findingsText, profile, m) {
-        const raw = this.splitStructuredLines(findingsText, false);
+        const raw = this.variantBuilder.splitLines(findingsText, false);
         const rows = [];
         for (let i = 0; i < raw.length; i++) {
             const isHead = this.isHeadingLine(raw[i]);
@@ -333,16 +338,17 @@ class ImageExporter {
     }
 
     /**
-     * Plans left and right labels for the document footer bar.
+     * Plans left and right labels for a numbered page footer bar.
      * @param {Object} evaluation - Evaluation JSON object.
      * @param {Object} profile - Variant design profile.
      * @param {string} designFeedback - Optional design refinement string.
-     * @param {Object} m - Active typography metrics.
+     * @param {Object} page - Grouped page descriptor.
+     * @param {Object} m - Typography metrics.
      * @returns {Object} Planned footer text strings and height.
      */
-    planFooter(evaluation, profile, designFeedback, m) {
+    planFooter(evaluation, profile, designFeedback, page, m) {
         const note = String(designFeedback || "").trim();
-        let right = profile.subtitle;
+        let right = `Seite ${page.pageNum} / ${page.totalPages} | ${profile.subtitle}`;
         if (note !== "") { right += ` | Design-Hinweis: ${note}`; }
         return { left: `Loesungen: ${evaluation.documentTitle || "Auswertung"}`, right: right, height: m.meta + 30 };
     }

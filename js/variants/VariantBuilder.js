@@ -1,5 +1,5 @@
 /**
- * Generates three XSS-safe A4 HTML/CSS layout variants that display the AI evaluation and its drawn diagrams.
+ * Groups evaluations into thematic page containers and generates three XSS-safe multi-page HTML/CSS layout variants.
  */
 class VariantBuilder {
     /**
@@ -8,94 +8,211 @@ class VariantBuilder {
     constructor() {
         this.diagramRenderer = new FlowchartCanvasRenderer();
         this.profiles = [
-            { id: "v1", name: "Variante 1", subtitle: "Referenz Dark Petrol", isDark: true, bg: "#0B222D", cardBg: "#103445", border: "#387A96", accent: "#E05A47", text: "#E6F1F6", muted: "#9EC2D4", hlBg: "#D7ECF7", hlText: "#0B222D", font: "Segoe UI, Arial, sans-serif" },
-            { id: "v2", name: "Variante 2", subtitle: "Editorial Classic", isDark: false, bg: "#FFFFFF", cardBg: "#F8FAFC", border: "#CBD5E1", accent: "#E05A47", text: "#0F172A", muted: "#475569", hlBg: "#EFF6FF", hlText: "#0F172A", font: "Georgia, Times New Roman, serif" },
-            { id: "v3", name: "Variante 3", subtitle: "Executive Blue", isDark: false, bg: "#FFFFFF", cardBg: "#F8FAFC", border: "#CBD5E1", accent: "#1D4ED8", text: "#0F172A", muted: "#475569", hlBg: "#DBEAFE", hlText: "#0F172A", font: "Segoe UI, Roboto, sans-serif" }
+            { id: "v1", name: "Variante 1", subtitle: "Referenz Dark Petrol", isDark: true, bg: "#0B222D", sheetGapBg: "#06151D", cardBg: "#103445", border: "#387A96", accent: "#E05A47", text: "#E6F1F6", muted: "#9EC2D4", hlBg: "#D7ECF7", hlText: "#0B222D", font: "Segoe UI, Arial, sans-serif" },
+            { id: "v2", name: "Variante 2", subtitle: "Editorial Classic", isDark: false, bg: "#FFFFFF", sheetGapBg: "#CBD5E1", cardBg: "#F8FAFC", border: "#CBD5E1", accent: "#E05A47", text: "#0F172A", muted: "#475569", hlBg: "#EFF6FF", hlText: "#0F172A", font: "Georgia, Times New Roman, serif" },
+            { id: "v3", name: "Variante 3", subtitle: "Executive Blue", isDark: false, bg: "#FFFFFF", sheetGapBg: "#CBD5E1", cardBg: "#F8FAFC", border: "#CBD5E1", accent: "#1D4ED8", text: "#0F172A", muted: "#475569", hlBg: "#DBEAFE", hlText: "#0F172A", font: "Segoe UI, Roboto, sans-serif" }
         ];
     }
 
     /**
      * Escapes dynamic strings strictly to prevent XSS and HTML injection.
-     * @param {string} value - The raw dynamic text.
-     * @returns {string} The safely escaped HTML string.
+     * @param {string} value - Raw dynamic text.
+     * @returns {string} Safely escaped HTML string.
      */
     escapeHtml(value) {
-        return String(value || "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#39;");
+        return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
 
     /**
-     * Builds all three layout variants for operation O5 including the drawn AI diagrams.
-     * @param {Object} evaluation - The normalized evaluation JSON from O4.
+     * Groups all sections and diagrams into balanced thematic pages (target 1.0 to 1.5 A4 pages).
+     * @param {Object} evaluation - Normalized evaluation JSON object.
+     * @returns {Array<Object>} Ordered list of page descriptors shared by HTML preview and JPG export.
+     */
+    groupEvaluationPages(evaluation) {
+        const items = this.collectThematicItems(evaluation);
+        const sumWeight = 460 + this.splitLines(evaluation.summary, true).length * 42;
+        const pages = [{ includeHeader: true, includeSummary: true, weight: sumWeight, items: [] }];
+        for (let i = 0; i < items.length; i++) {
+            this.assignItemToPage(pages, items[i]);
+        }
+        return this.finalizePageMetadata(pages);
+    }
+
+    /**
+     * Collects all sections with matched diagrams plus any standalone unplaced diagrams.
+     * @param {Object} evaluation - Normalized evaluation JSON object.
+     * @returns {Array<Object>} Ordered thematic item descriptors with estimated visual weights.
+     */
+    collectThematicItems(evaluation) {
+        const items = [];
+        const placed = { flow: false, swim: false };
+        const secs = evaluation.sections || [];
+        for (let i = 0; i < secs.length; i++) {
+            const diagKind = this.resolveItemDiagramKind(secs[i].criterion, evaluation, placed);
+            items.push({ kind: "section", title: secs[i].criterion, section: secs[i], diagramKind: diagKind, weight: this.estimateItemWeight(secs[i], diagKind) });
+        }
+        if (!placed.flow && evaluation.flowchart) { items.push({ kind: "diagram", title: "FLUSSDIAGRAMM", section: null, diagramKind: "flow", weight: 1200 }); }
+        if (!placed.swim && evaluation.swimlane) { items.push({ kind: "diagram", title: "SWIMLANE", section: null, diagramKind: "swim", weight: 900 }); }
+        return items;
+    }
+
+    /**
+     * Matches a section heading to either the flowchart or swimlane diagram once.
+     * @param {string} criterion - Section heading text.
+     * @param {Object} evaluation - Normalized evaluation JSON object.
+     * @param {Object} placed - Placement tracker object.
+     * @returns {string} Diagram kind ("flow", "swim", or "").
+     */
+    resolveItemDiagramKind(criterion, evaluation, placed) {
+        const lower = String(criterion || "").toLowerCase();
+        if (lower.indexOf("fluss") !== -1 && !placed.flow && evaluation.flowchart) { placed.flow = true; return "flow"; }
+        if (lower.indexOf("swimlane") !== -1 && !placed.swim && evaluation.swimlane) { placed.swim = true; return "swim"; }
+        return "";
+    }
+
+    /**
+     * Estimates visual page height units for a section item including optional diagram height.
+     * @param {Object} section - Evaluation section object.
+     * @param {string} diagramKind - Matched diagram kind or empty string.
+     * @returns {number} Estimated height weight in page units.
+     */
+    estimateItemWeight(section, diagramKind) {
+        const lines = this.splitLines(section.findings, false);
+        let weight = 190 + Math.ceil(String(section.recommendation || "").length / 78) * 32;
+        for (let i = 0; i < lines.length; i++) { weight += Math.max(1, Math.ceil(lines[i].length / 70)) * 34 + 10; }
+        if (diagramKind === "flow") { weight += 1020; }
+        if (diagramKind === "swim") { weight += 680; }
+        return weight;
+    }
+
+    /**
+     * Places a thematic item onto the active page or opens a fresh page when limits are reached.
+     * @param {Array<Object>} pages - Mutable array of page buckets.
+     * @param {Object} item - Thematic item descriptor with weight and diagramKind.
+     * @returns {void}
+     */
+    assignItemToPage(pages, item) {
+        const cur = pages[pages.length - 1];
+        const hasOwnDiagram = item.diagramKind !== "";
+        const fitsCurrent = !hasOwnDiagram && cur.items.length < 2 && cur.weight + item.weight <= 1780;
+        const canJoinFirst = cur.includeSummary && cur.items.length === 0 && !hasOwnDiagram && cur.weight + item.weight <= 1920;
+        if (canJoinFirst || (fitsCurrent && !this.pageHasDiagram(cur))) {
+            cur.items.push(item);
+            cur.weight += item.weight;
+            return;
+        }
+        pages.push({ includeHeader: false, includeSummary: false, weight: 120 + item.weight, items: [item] });
+    }
+
+    /**
+     * Checks whether a page bucket already holds an embedded flowchart or swimlane diagram.
+     * @param {Object} page - Page bucket descriptor.
+     * @returns {boolean} True if any item on the page contains a diagram.
+     */
+    pageHasDiagram(page) {
+        for (let i = 0; i < page.items.length; i++) {
+            if (page.items[i].diagramKind !== "") { return true; }
+        }
+        return false;
+    }
+
+    /**
+     * Assigns 1-based page numbers, total page count, and concise thematic page titles.
+     * @param {Array<Object>} pages - Populated page buckets.
+     * @returns {Array<Object>} Finalized page descriptor list.
+     */
+    finalizePageMetadata(pages) {
+        for (let i = 0; i < pages.length; i++) {
+            pages[i].pageNum = i + 1;
+            pages[i].totalPages = pages.length;
+            pages[i].pageTitle = this.buildPageLabel(pages[i]);
+        }
+        return pages;
+    }
+
+    /**
+     * Builds a short human-readable topic caption for a single page card.
+     * @param {Object} page - Finalized page descriptor.
+     * @returns {string} Concise thematic page title.
+     */
+    buildPageLabel(page) {
+        if (page.includeSummary && page.items.length === 0) { return "Ergebnis & Ueberblick"; }
+        if (page.includeSummary) { return `Ergebnis & ${page.items[0].title}`; }
+        if (page.items.length > 1) { return `${page.items[0].title} & ${page.items[1].title}`; }
+        if (page.items.length === 1) { return page.items[0].title; }
+        return `Seite ${page.pageNum}`;
+    }
+
+    /**
+     * Builds all three multi-page layout variants for operation O5 including drawn diagrams.
+     * @param {Object} evaluation - Normalized evaluation JSON from O4.
      * @param {string} designFeedback - Optional design refinement feedback from input i3.
      * @returns {Array<Object>} List of three variant objects including srcdoc HTML.
      */
     buildAllVariants(evaluation, designFeedback) {
         const darkSet = this.renderDiagramSet(evaluation, true);
         const lightSet = this.renderDiagramSet(evaluation, false);
+        const pages = this.groupEvaluationPages(evaluation);
         const variants = [];
         for (let i = 0; i < this.profiles.length; i++) {
             const p = this.profiles[i];
             let images = lightSet;
             if (p.isDark) { images = darkSet; }
-            variants.push({ id: p.id, name: p.name, subtitle: p.subtitle, srcdoc: this.buildSingleVariantDoc(evaluation, p, designFeedback, images) });
+            variants.push({ id: p.id, name: p.name, subtitle: p.subtitle, pageCount: pages.length, srcdoc: this.buildSingleVariantDoc(evaluation, p, designFeedback, images, pages) });
         }
         return variants;
     }
 
     /**
-     * Renders the AI flowchart and swimlane structures as PNG data URLs for one theme.
-     * @param {Object} evaluation - The normalized evaluation JSON.
+     * Renders AI flowchart and swimlane structures as PNG data URLs for one theme.
+     * @param {Object} evaluation - Normalized evaluation JSON.
      * @param {boolean} isDark - True for Dark Petrol styling.
-     * @returns {Object} Image set with flow and swim data URLs (empty when unavailable).
+     * @returns {Object} Image set containing flow and swim data URLs.
      */
     renderDiagramSet(evaluation, isDark) {
         return { flow: this.diagramRenderer.renderDiagramDataUrl(evaluation.flowchart, isDark), swim: this.diagramRenderer.renderSwimlaneDataUrl(evaluation.swimlane, isDark) };
     }
 
     /**
-     * Builds the complete isolated A4 HTML document for a single layout variant.
-     * @param {Object} evaluation - The evaluation JSON object.
-     * @param {Object} profile - The selected variant styling profile.
+     * Builds the complete isolated multi-page HTML document for a single layout variant.
+     * @param {Object} evaluation - Evaluation JSON object.
+     * @param {Object} profile - Selected variant styling profile.
      * @param {string} designFeedback - Optional design feedback text.
      * @param {Object} images - Image set with flow and swim data URLs.
+     * @param {Array<Object>} pages - Pre-grouped thematic page descriptors.
      * @returns {string} Complete HTML string suitable for iframe srcdoc.
      */
-    buildSingleVariantDoc(evaluation, profile, designFeedback, images) {
+    buildSingleVariantDoc(evaluation, profile, designFeedback, images, pages) {
         const css = this.buildVariantCss(profile, designFeedback);
-        const body = this.buildVariantBody(evaluation, profile, designFeedback, images);
-        return `<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><style>${css}</style></head><body>${body}</body></html>`;
+        const body = this.buildAllPagesHtml(evaluation, profile, designFeedback, images, pages);
+        return `<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><style>${css}</style></head><body><main class="pages-stack">${body}</main></body></html>`;
     }
 
     /**
-     * Generates the isolated A4 stylesheet for dark reference or light editorial variants.
-     * @param {Object} p - The variant design profile.
+     * Generates the isolated multi-page stylesheet for dark reference or light editorial variants.
+     * @param {Object} p - Variant design profile.
      * @param {string} designFeedback - Optional design feedback text.
-     * @returns {string} The isolated CSS string for srcdoc.
+     * @returns {string} Isolated CSS string for srcdoc.
      */
     buildVariantCss(p, designFeedback) {
         const fs = this.resolveDocumentFontSize(designFeedback);
-        const base = `*{box-sizing:border-box;margin:0;padding:0;}body{font-family:${p.font};font-size:${fs};line-height:1.45;color:${p.text};background:${p.bg};padding:18pt;overflow-wrap:anywhere;overflow-x:hidden;}.doc-kicker{font-size:8.5pt;letter-spacing:0.08em;text-transform:uppercase;color:${p.accent};font-weight:700;}.doc-head{display:flex;flex-direction:column;gap:4pt;padding-bottom:10pt;border-bottom:1.5pt solid ${p.accent};margin-bottom:12pt;}.doc-title{font-size:17pt;font-weight:700;color:${p.text};}.doc-meta{font-size:9.5pt;color:${p.muted};}`;
+        const base = `*{box-sizing:border-box;margin:0;padding:0;}body{font-family:${p.font};font-size:${fs};line-height:1.45;color:${p.text};background:${p.sheetGapBg};padding:12pt;overflow-wrap:anywhere;overflow-x:hidden;}.pages-stack{display:flex;flex-direction:column;gap:14pt;}.page-sheet{display:flex;flex-direction:column;gap:10pt;padding:16pt;border-radius:8pt;border:1pt solid ${p.border};background:${p.bg};}.doc-kicker{font-size:8.5pt;letter-spacing:0.08em;text-transform:uppercase;color:${p.accent};font-weight:700;}.doc-head{display:flex;flex-direction:column;gap:4pt;padding-bottom:9pt;border-bottom:1.5pt solid ${p.accent};}.doc-title{font-size:16.5pt;font-weight:700;color:${p.text};}.doc-meta{font-size:9.5pt;color:${p.muted};}`;
         return `${base}${this.buildVariantCardCss(p)}`;
     }
 
     /**
-     * Generates CSS rules for summary list, topic cards, structured lists, and diagram images.
-     * @param {Object} p - The variant design profile.
-     * @returns {string} The card and list CSS rules.
+     * Generates CSS rules for summary box, section cards, vertical lists, diagrams, and page footers.
+     * @param {Object} p - Variant design profile.
+     * @returns {string} Card and list CSS rules.
      */
     buildVariantCardCss(p) {
-        return `.summary-box{display:flex;flex-direction:column;gap:4pt;padding:10pt 12pt;border-radius:6pt;background:${p.hlBg};color:${p.hlText};margin-bottom:14pt;}.summary-head{font-weight:700;margin-bottom:2pt;}.summary-row{padding:2pt 0 2pt 8pt;border-left:2pt solid ${p.accent};font-weight:600;}.section-list{display:flex;flex-direction:column;gap:12pt;}.sec-block{display:flex;flex-direction:column;gap:5pt;}.sec-kicker{font-size:10pt;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:${p.accent};}.sec-card{display:flex;flex-direction:column;gap:5pt;padding:10pt 12pt;border-radius:6pt;border:1pt solid ${p.border};background:${p.cardBg};}.list-stack{display:flex;flex-direction:column;gap:4pt;}.list-subhead{margin-top:6pt;font-weight:700;color:${p.accent};}.list-row{padding:3pt 0 3pt 8pt;border-left:2pt solid ${p.border};}.sec-note{margin-top:6pt;padding-top:5pt;border-top:1pt solid ${p.border};color:${p.muted};font-size:9.5pt;}.flowchart-img{display:flex;width:100%;max-width:520px;height:auto;margin:6pt auto;border-radius:6pt;border:1pt solid ${p.border};}.doc-foot{display:flex;justify-content:space-between;margin-top:16pt;padding-top:6pt;border-top:1.5pt solid ${p.accent};font-size:8.5pt;color:${p.muted};}`;
+        return `.summary-box{display:flex;flex-direction:column;gap:4pt;padding:10pt 12pt;border-radius:6pt;background:${p.hlBg};color:${p.hlText};}.summary-head{font-weight:700;margin-bottom:2pt;}.summary-row{padding:2pt 0 2pt 8pt;border-left:2pt solid ${p.accent};font-weight:600;}.section-list{display:flex;flex-direction:column;gap:11pt;}.sec-block{display:flex;flex-direction:column;gap:5pt;}.sec-kicker{font-size:10pt;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:${p.accent};}.sec-card{display:flex;flex-direction:column;gap:5pt;padding:10pt 12pt;border-radius:6pt;border:1pt solid ${p.border};background:${p.cardBg};}.list-stack{display:flex;flex-direction:column;gap:4pt;}.list-subhead{margin-top:6pt;font-weight:700;color:${p.accent};}.list-row{padding:3pt 0 3pt 8pt;border-left:2pt solid ${p.border};}.sec-note{margin-top:6pt;padding-top:5pt;border-top:1pt solid ${p.border};color:${p.muted};font-size:9.5pt;}.flowchart-img{display:flex;width:100%;max-width:520px;height:auto;margin:6pt auto;border-radius:6pt;border:1pt solid ${p.border};}.doc-foot{display:flex;justify-content:space-between;gap:8pt;margin-top:auto;padding-top:6pt;border-top:1.5pt solid ${p.accent};font-size:8.5pt;color:${p.muted};}`;
     }
 
     /**
-     * Deterministically adapts the A4 document font size based on optional design feedback.
+     * Deterministically adapts document font size based on optional design feedback.
      * @param {string} designFeedback - Feedback text from modal input i3.
-     * @returns {string} The resolved A4 font size between 10pt and 12pt.
+     * @returns {string} Resolved font size between 10pt and 12pt.
      */
     resolveDocumentFontSize(designFeedback) {
         const lower = String(designFeedback || "").toLowerCase();
@@ -105,204 +222,154 @@ class VariantBuilder {
     }
 
     /**
-     * Assembles the complete HTML body of a single A4 evaluation variant.
-     * @param {Object} evaluation - The evaluation JSON object.
-     * @param {Object} profile - The variant design profile.
+     * Renders every grouped thematic page as an independent visual sheet container.
+     * @param {Object} evaluation - Evaluation JSON object.
+     * @param {Object} profile - Variant design profile.
      * @param {string} designFeedback - Optional design feedback.
      * @param {Object} images - Image set with flow and swim data URLs.
-     * @returns {string} The safely escaped body HTML markup.
+     * @param {Array<Object>} pages - Grouped page descriptors.
+     * @returns {string} Escaped HTML markup for all visual pages.
      */
-    buildVariantBody(evaluation, profile, designFeedback, images) {
-        const head = this.buildHeaderBlock(evaluation, profile);
-        const sum = `<section class="summary-box">${this.buildSummaryListHtml(evaluation.summary)}</section>`;
-        const sections = this.buildSectionsHtml(evaluation.sections, images);
-        const foot = this.buildFooterBlock(evaluation, profile, designFeedback);
-        return `${head}${sum}<section class="section-list">${sections}</section>${foot}`;
-    }
-
-    /**
-     * Formats the overall result summary vertically as stacked heading and bullet rows.
-     * @param {string} summaryText - The raw summary text from the AI model.
-     * @returns {string} XSS-safe HTML rows for the summary container.
-     */
-    buildSummaryListHtml(summaryText) {
-        const normalized = this.splitSummaryItems(summaryText);
-        const lines = normalized.split(/\r?\n/);
-        let out = "";
-        for (let i = 0; i < lines.length; i++) {
-            const line = lines[i].trim();
-            if (line !== "") { out += this.renderSingleSummaryLine(line); }
-        }
-        return out;
-    }
-
-    /**
-     * Splits inline summary separators into distinct vertical lines for clean readability.
-     * @param {string} text - The raw summary string.
-     * @returns {string} Line-separated summary text.
-     */
-    splitSummaryItems(text) {
-        return String(text || "")
-            .replace(/\s+\|\s+/g, "\n- ")
-            .replace(/;\s+/g, "\n- ")
-            .replace(/\s+->\s+/g, "\n- ")
-            .replace(/\s+(\d+\.\s+)/g, "\n$1");
-    }
-
-    /**
-     * Renders a single result summary line as either a header row or a bulleted row.
-     * @param {string} line - The trimmed summary line.
-     * @returns {string} XSS-safe HTML div element.
-     */
-    renderSingleSummaryLine(line) {
-        const safe = this.escapeHtml(line);
-        if (line.charAt(line.length - 1) === ":" && line.indexOf("- ") !== 0 && !/^\d+\./.test(line)) {
-            return `<div class="summary-head">${safe}</div>`;
-        }
-        return `<div class="summary-row">${safe}</div>`;
-    }
-
-    /**
-     * Builds the document header section matching the reference solution layout.
-     * @param {Object} evaluation - The evaluation JSON object.
-     * @param {Object} profile - The variant profile object.
-     * @returns {string} HTML markup for the document header.
-     */
-    buildHeaderBlock(evaluation, profile) {
-        const title = this.escapeHtml(evaluation.documentTitle);
-        const sub = this.escapeHtml(`${profile.name} – ${profile.subtitle} | ${evaluation.analysisMethod}`);
-        return `<header class="doc-head"><span class="doc-kicker">ERGEBNISSE ZUM FALL</span><h1 class="doc-title">Loesungen: ${title}</h1><p class="doc-meta">${sub}</p></header>`;
-    }
-
-    /**
-     * Renders all evaluation sections and embeds each diagram in its matching section.
-     * @param {Array<Object>} sections - The evaluated topic blocks.
-     * @param {Object} images - Image set with flow and swim data URLs.
-     * @returns {string} HTML markup for all topic blocks.
-     */
-    buildSectionsHtml(sections, images) {
+    buildAllPagesHtml(evaluation, profile, designFeedback, images, pages) {
         let html = "";
-        const placed = { flow: false, swim: false };
-        for (let i = 0; i < sections.length; i++) {
-            const imgHtml = this.resolveSectionImage(sections[i].criterion, images, placed);
-            html += `<article class="sec-block"><h2 class="sec-kicker">${this.escapeHtml(sections[i].criterion)}</h2><div class="sec-card">${imgHtml}<div class="list-stack">${this.buildStructuredListHtml(sections[i].findings)}</div><p class="sec-note">${this.escapeHtml(sections[i].recommendation)}</p></div></article>`;
+        for (let i = 0; i < pages.length; i++) {
+            html += this.buildSinglePageSheetHtml(evaluation, profile, designFeedback, images, pages[i]);
         }
-        return `${html}${this.buildUnplacedDiagrams(images, placed)}`;
-    }
-
-    /**
-     * Returns the diagram image belonging to a section title and marks it as placed.
-     * @param {string} criterion - The section title.
-     * @param {Object} images - Image set with flow and swim data URLs.
-     * @param {Object} placed - Tracker of already placed diagrams.
-     * @returns {string} The img tag HTML or an empty string.
-     */
-    resolveSectionImage(criterion, images, placed) {
-        const lower = String(criterion || "").toLowerCase();
-        if (lower.indexOf("fluss") !== -1 && !placed.flow && images.flow !== "") { placed.flow = true; return this.buildDiagramImg(images.flow, "Gezeichnetes Flussdiagramm"); }
-        if (lower.indexOf("swimlane") !== -1 && !placed.swim && images.swim !== "") { placed.swim = true; return this.buildDiagramImg(images.swim, "Gezeichnete Swimlane"); }
-        return "";
-    }
-
-    /**
-     * Appends dedicated blocks for diagrams that did not match any section title.
-     * @param {Object} images - Image set with flow and swim data URLs.
-     * @param {Object} placed - Tracker of already placed diagrams.
-     * @returns {string} HTML markup for remaining diagram blocks.
-     */
-    buildUnplacedDiagrams(images, placed) {
-        let html = "";
-        if (!placed.flow && images.flow !== "") { html += this.buildDiagramArticle("FLUSSDIAGRAMM", images.flow, "Gezeichnetes Flussdiagramm"); }
-        if (!placed.swim && images.swim !== "") { html += this.buildDiagramArticle("SWIMLANE", images.swim, "Gezeichnete Swimlane"); }
         return html;
     }
 
     /**
-     * Builds an image tag for a canvas-rendered diagram data URL.
-     * @param {string} url - The PNG data URL produced by the canvas renderer.
-     * @param {string} alt - Accessible alternative text.
-     * @returns {string} The img tag HTML.
+     * Renders a single page container including header, optional summary, cards, and numbered footer.
+     * @param {Object} evaluation - Evaluation JSON object.
+     * @param {Object} profile - Variant design profile.
+     * @param {string} designFeedback - Optional design feedback.
+     * @param {Object} images - Image set with flow and swim data URLs.
+     * @param {Object} page - Page descriptor object.
+     * @returns {string} Escaped HTML markup for one page sheet.
      */
-    buildDiagramImg(url, alt) {
-        return `<img class="flowchart-img" src="${url}" alt="${alt}">`;
+    buildSinglePageSheetHtml(evaluation, profile, designFeedback, images, page) {
+        const head = this.buildPageHeaderHtml(evaluation, profile, page);
+        let sum = "";
+        if (page.includeSummary) { sum = `<section class="summary-box">${this.buildListHtml(evaluation.summary, true)}</section>`; }
+        const cards = this.buildPageItemsHtml(page.items, images);
+        const foot = this.buildFooterBlock(evaluation, profile, designFeedback, page);
+        return `<section class="page-sheet" data-page="${page.pageNum}">${head}${sum}<div class="section-list">${cards}</div>${foot}</section>`;
     }
 
     /**
-     * Builds a standalone section block that only contains a diagram image.
-     * @param {string} title - The section title.
-     * @param {string} url - The PNG data URL.
-     * @param {string} alt - Accessible alternative text.
-     * @returns {string} HTML markup for the diagram block.
+     * Builds the full cover header for page 1 or a compact continuation header for later pages.
+     * @param {Object} evaluation - Evaluation JSON object.
+     * @param {Object} profile - Variant profile object.
+     * @param {Object} page - Page descriptor object.
+     * @returns {string} HTML markup for the page header.
      */
-    buildDiagramArticle(title, url, alt) {
-        return `<article class="sec-block"><h2 class="sec-kicker">${title}</h2><div class="sec-card">${this.buildDiagramImg(url, alt)}</div></article>`;
+    buildPageHeaderHtml(evaluation, profile, page) {
+        const title = this.escapeHtml(evaluation.documentTitle);
+        if (page.includeHeader) {
+            const sub = this.escapeHtml(`${profile.name} – ${profile.subtitle} | ${evaluation.analysisMethod}`);
+            return `<header class="doc-head"><span class="doc-kicker">ERGEBNISSE ZUM FALL · SEITE ${page.pageNum} / ${page.totalPages}</span><h1 class="doc-title">Loesungen: ${title}</h1><p class="doc-meta">${sub}</p></header>`;
+        }
+        return `<header class="doc-head"><span class="doc-kicker">ERGEBNISSE ZUM FALL · SEITE ${page.pageNum} / ${page.totalPages}</span><p class="doc-meta">Loesungen: ${title} – ${this.escapeHtml(page.pageTitle)}</p></header>`;
     }
 
     /**
-     * Formats container text cleanly as a vertical bulleted and numbered list.
-     * @param {string} rawText - The raw findings text from the AI model.
-     * @returns {string} HTML markup with stacked line blocks.
+     * Renders all thematic section or standalone diagram cards assigned to a single page.
+     * @param {Array<Object>} items - Page item descriptors.
+     * @param {Object} images - Image set with flow and swim data URLs.
+     * @returns {string} HTML markup for all cards on this page.
      */
-    buildStructuredListHtml(rawText) {
-        const normalized = this.splitInlineListItems(rawText);
-        const lines = normalized.split(/\r?\n/);
-        let out = "";
-        for (let i = 0; i < lines.length; i++) {
-            const line = lines[i].trim();
-            if (line !== "") { out += this.renderSingleListLine(line); }
+    buildPageItemsHtml(items, images) {
+        let html = "";
+        for (let i = 0; i < items.length; i++) {
+            const imgHtml = this.buildDiagramImgHtml(items[i].diagramKind, images);
+            if (items[i].kind === "diagram") {
+                html += `<article class="sec-block"><h2 class="sec-kicker">${this.escapeHtml(items[i].title)}</h2><div class="sec-card">${imgHtml}</div></article>`;
+            } else {
+                const sec = items[i].section;
+                html += `<article class="sec-block"><h2 class="sec-kicker">${this.escapeHtml(sec.criterion)}</h2><div class="sec-card">${imgHtml}<div class="list-stack">${this.buildListHtml(sec.findings, false)}</div><p class="sec-note">${this.escapeHtml(sec.recommendation)}</p></div></article>`;
+            }
+        }
+        return html;
+    }
+
+    /**
+     * Returns an image element matching a diagram kind when a data URL is available.
+     * @param {string} kind - Diagram kind ("flow", "swim", or "").
+     * @param {Object} images - Image set with flow and swim data URLs.
+     * @returns {string} Image tag HTML or an empty string.
+     */
+    buildDiagramImgHtml(kind, images) {
+        if (kind === "flow" && images.flow !== "") { return `<img class="flowchart-img" src="${images.flow}" alt="Gezeichnetes Flussdiagramm">`; }
+        if (kind === "swim" && images.swim !== "") { return `<img class="flowchart-img" src="${images.swim}" alt="Gezeichnete Swimlane">`; }
+        return "";
+    }
+
+    /**
+     * Splits summary or findings text into clean trimmed lines without inline clutter.
+     * @param {string} rawText - Raw text from the AI model.
+     * @param {boolean} isSummary - True to apply summary-specific separators.
+     * @returns {Array<string>} Ordered non-empty lines.
+     */
+    splitLines(rawText, isSummary) {
+        let norm = String(rawText || "");
+        if (isSummary) { norm = norm.replace(/\s+\|\s+/g, "\n- ").replace(/;\s+/g, "\n- ").replace(/\s+->\s+/g, "\n- "); }
+        else { norm = norm.replace(/\s+\|\s+/g, "\n"); }
+        const parts = norm.replace(/\s+(\d+\.\s+)/g, "\n$1").split(/\r?\n/);
+        const out = [];
+        for (let i = 0; i < parts.length; i++) {
+            const line = parts[i].trim();
+            if (line !== "") { out.push(line); }
         }
         return out;
     }
 
     /**
-     * Breaks inline pipe-separated or numbered items onto individual lines.
-     * @param {string} text - The input text string.
-     * @returns {string} The line-separated text string.
+     * Formats summary or section findings vertically as stacked XSS-safe HTML rows.
+     * @param {string} rawText - Raw text from the AI model.
+     * @param {boolean} isSummary - True for summary styling, false for card list styling.
+     * @returns {string} HTML markup with heading and bullet rows.
      */
-    splitInlineListItems(text) {
-        return String(text || "")
-            .replace(/\s+\|\s+/g, "\n")
-            .replace(/\s+(\d+\.\s+)/g, "\n$1");
-    }
-
-    /**
-     * Renders a single container list line or subheading safely against XSS.
-     * @param {string} line - The trimmed line of text.
-     * @returns {string} HTML row element for the container list.
-     */
-    renderSingleListLine(line) {
-        const safe = this.escapeHtml(line);
-        if (line.charAt(line.length - 1) === ":" && !/^\d+\./.test(line) && line.indexOf("- ") !== 0) {
-            return `<div class="list-subhead">${safe}</div>`;
+    buildListHtml(rawText, isSummary) {
+        const lines = this.splitLines(rawText, isSummary);
+        let headCls = "list-subhead";
+        let rowCls = "list-row";
+        if (isSummary) { headCls = "summary-head"; rowCls = "summary-row"; }
+        let out = "";
+        for (let i = 0; i < lines.length; i++) {
+            const isHead = lines[i].charAt(lines[i].length - 1) === ":" && lines[i].indexOf("- ") !== 0 && !/^\d+\./.test(lines[i]);
+            let cls = rowCls;
+            if (isHead) { cls = headCls; }
+            out += `<div class="${cls}">${this.escapeHtml(lines[i])}</div>`;
         }
-        return `<div class="list-row">${safe}</div>`;
+        return out;
     }
 
     /**
-     * Generates the document footer matching the reference PDF with optional design note.
-     * @param {Object} evaluation - The evaluation JSON object.
-     * @param {Object} profile - The variant profile object.
+     * Generates the numbered page footer including optional design note.
+     * @param {Object} evaluation - Evaluation JSON object.
+     * @param {Object} profile - Variant profile object.
      * @param {string} designFeedback - Optional design feedback string.
-     * @returns {string} HTML markup for the document footer.
+     * @param {Object} page - Page descriptor object.
+     * @returns {string} HTML markup for the page footer.
      */
-    buildFooterBlock(evaluation, profile, designFeedback) {
+    buildFooterBlock(evaluation, profile, designFeedback, page) {
         const note = String(designFeedback || "").trim();
-        let right = this.escapeHtml(profile.subtitle);
+        let right = `Seite ${page.pageNum} / ${page.totalPages} | ${this.escapeHtml(profile.subtitle)}`;
         if (note !== "") { right += ` | Design-Hinweis: ${this.escapeHtml(note)}`; }
         return `<footer class="doc-foot"><span>Loesungen: ${this.escapeHtml(evaluation.documentTitle)}</span><span>${right}</span></footer>`;
     }
 
     /**
-     * Builds XSS-safe HTML for the isolated A4 browser print container without status tags.
-     * @param {Object} evaluation - The evaluation JSON object.
+     * Builds XSS-safe HTML for the isolated A4 browser print container.
+     * @param {Object} evaluation - Evaluation JSON object.
      * @returns {string} Safely escaped HTML markup for the print container.
      */
     buildPrintHostHtml(evaluation) {
         let cards = "";
         for (let i = 0; i < evaluation.sections.length; i++) {
             const sec = evaluation.sections[i];
-            cards += `<div class="print-section-card"><div class="print-section-title">${this.escapeHtml(sec.criterion)}</div><div class="list-stack">${this.buildStructuredListHtml(sec.findings)}</div><p>${this.escapeHtml(sec.recommendation)}</p></div>`;
+            cards += `<div class="print-section-card"><div class="print-section-title">${this.escapeHtml(sec.criterion)}</div><div class="list-stack">${this.buildListHtml(sec.findings, false)}</div><p>${this.escapeHtml(sec.recommendation)}</p></div>`;
         }
-        return `<div class="print-doc-header"><h1 class="print-doc-title">Loesungen: ${this.escapeHtml(evaluation.documentTitle)}</h1><p class="print-doc-meta">Methode: ${this.escapeHtml(evaluation.analysisMethod)}</p></div><div class="summary-box">${this.buildSummaryListHtml(evaluation.summary)}</div>${cards}`;
+        return `<div class="print-doc-header"><h1 class="print-doc-title">Loesungen: ${this.escapeHtml(evaluation.documentTitle)}</h1><p class="print-doc-meta">Methode: ${this.escapeHtml(evaluation.analysisMethod)}</p></div><div class="summary-box">${this.buildListHtml(evaluation.summary, true)}</div>${cards}`;
     }
 }

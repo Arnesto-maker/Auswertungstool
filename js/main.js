@@ -292,20 +292,43 @@ const retryImageExport = async () => {
 };
 
 /**
- * Triggers a genuine 1-click JPG download using the hidden anchor #pdfDownloadLink.
+ * Triggers download of a single exported JPG page by zero-based page index.
+ * @param {number} pageIndex - Zero-based index inside appState.exportResult.pages.
  * @returns {void}
  */
-const triggerImageDownload = () => {
-    const link = document.getElementById("pdfDownloadLink");
-    if (!link || !appState.exportResult || !appState.exportResult.blob) {
-        return;
+const triggerSingleImageDownload = (pageIndex) => {
+    const pages = appState.exportResult && appState.exportResult.pages;
+    if (!Array.isArray(pages) || pageIndex < 0 || pageIndex >= pages.length) { return; }
+    downloadSinglePageBlob(pages[pageIndex]);
+    showStatusBanner("success", `Download gestartet: ${pages[pageIndex].fileName}`);
+};
+
+/**
+ * Triggers staggered downloads for every generated JPG page so browsers keep all files.
+ * @returns {void}
+ */
+const triggerAllImagesDownload = () => {
+    const pages = appState.exportResult && appState.exportResult.pages;
+    if (!Array.isArray(pages) || pages.length === 0) { return; }
+    for (let i = 0; i < pages.length; i++) {
+        window.setTimeout(downloadSinglePageBlob.bind(null, pages[i]), i * 220);
     }
-    const url = URL.createObjectURL(appState.exportResult.blob);
+    showStatusBanner("success", `Download gestartet: ${pages.length} JPG-Dateien`);
+};
+
+/**
+ * Triggers a genuine browser file download for one page JPG Blob via #pdfDownloadLink.
+ * @param {Object} pageObj - Exported page object containing blob and fileName.
+ * @returns {void}
+ */
+const downloadSinglePageBlob = (pageObj) => {
+    const link = document.getElementById("pdfDownloadLink");
+    if (!link || !pageObj || !pageObj.blob) { return; }
+    const url = URL.createObjectURL(pageObj.blob);
     link.setAttribute("href", url);
-    link.setAttribute("download", appState.exportResult.fileName);
+    link.setAttribute("download", pageObj.fileName);
     link.click();
-    window.setTimeout(revokeDownloadUrl.bind(null, url), 2000);
-    showStatusBanner("success", `Download gestartet: ${appState.exportResult.fileName}`);
+    window.setTimeout(revokeDownloadUrl.bind(null, url), 2500);
 };
 
 /**
