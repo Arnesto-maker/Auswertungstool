@@ -31,7 +31,7 @@ This project was created to streamline that entire workflow into a single, trans
 
 ## Tech Stack
 
-- **Frontend:** Vanilla HTML5, CSS3 (Flexbox-only responsive layout, `clamp()` fluid scaling, Dark Mode, WCAG 2.1 AA), Vanilla ES6+ JavaScript following **Arnesto Architecture (`arnesto+`)**
+- **Frontend:** Vanilla HTML5, CSS3 (Flexbox-only responsive layout, `clamp()` fluid scaling, Dark Mode, WCAG 2.1 AA), Vanilla ES6+ JavaScript 
 - **AI Engine:** Google Gemini REST API (`generateContent`, JSON output mode, configurable `thinkingLevel`, `x-goog-api-key` header authentication, 120 s `AbortController` timeout)
 - **Document Input:** Zero external libraries — Markdown parsed locally and PDFs validated by header (`%PDF-`) and transmitted natively to Gemini via `inlineData` (`application/pdf`)
 - **Diagrams & Export:** Custom deterministic layered layout engine (`FlowchartLayout`), HTML5 Canvas 2D renderer (`FlowchartCanvasRenderer`), and a 1:1 high-resolution Canvas JPG layout exporter (`CanvasLayoutPainter` / `ImageExporter`)
