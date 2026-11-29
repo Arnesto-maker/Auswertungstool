@@ -4,11 +4,36 @@
  */
 const init = async () => {
     initializeAppServices();
+    installGlobalErrorGuards();
     loadPersistedState();
     await hydrateInitialStorage();
     appState.activeFrame = resolveInitialFrame();
     appState.lastWorkflowFrame = 1;
     renderApp();
+};
+
+/**
+ * Installs global uncaught error and promise rejection guards to suppress red console exceptions.
+ * @returns {void}
+ */
+const installGlobalErrorGuards = () => {
+    window.onerror = (msg, src, line, col, err) => {
+        handleGlobalAppError(err || new Error(String(msg || "Laufzeitfehler")));
+        return true;
+    };
+    window.onunhandledrejection = (event) => {
+        if (event && typeof event.preventDefault === "function") { event.preventDefault(); }
+        handleGlobalAppError(event && event.reason);
+    };
+};
+
+/**
+ * Displays intercepted global runtime or async errors as a structured in-app banner.
+ * @param {Error|Object|null} error - Intercepted error or promise rejection reason.
+ * @returns {void}
+ */
+const handleGlobalAppError = (error) => {
+    showStatusBanner("error", formatBannerErrorText(error));
 };
 
 /**
@@ -73,7 +98,7 @@ const resolveInitialFrame = () => {
  */
 const confirmInterviewUpload = async () => {
     if (!appState.pendingInterviewFile) { return; }
-    setStepperProgress(1, -1, "");
+    setStepperProgress(1, -1, "", null);
     navigateToFrame(2);
     const parsed = await appServices.parser.parseFile(appState.pendingInterviewFile);
     if (parsed.ok) {
@@ -81,7 +106,8 @@ const confirmInterviewUpload = async () => {
         navigateToFrame(3);
         return;
     }
-    setStepperProgress(1, 1, parsed.message);
+    const fileInfo = { code: "DATEI-FEHLER", title: "Datei konnte nicht gelesen werden", explanation: parsed.message, detail: "" };
+    setStepperProgress(1, 1, parsed.message, fileInfo);
     renderActiveFrame();
 };
 
@@ -170,14 +196,15 @@ const confirmReferenceAndEvaluate = async () => {
  */
 const executeEvaluationPipeline = async () => {
     const slot = getSelectedSlotSafe(appState.referenceSlots, appState.selectedReferenceIndex);
-    setStepperProgress(2, -1, "");
+    setStepperProgress(2, -1, "", null);
     navigateToFrame(2);
     try {
         await runEvaluateAndBuild(slot);
         navigateToFrame(6);
         notifyFallbackIfUsed();
     } catch (error) {
-        setStepperProgress(2, 2, `Analyse fehlgeschlagen oder Timeout (120s): ${error.message}`);
+        const info = resolveAppErrorInfo(error);
+        setStepperProgress(2, 2, info.explanation, info);
         renderActiveFrame();
     }
 };

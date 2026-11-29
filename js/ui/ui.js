@@ -208,16 +208,18 @@ const stageInterviewCandidate = (file) => {
 };
 
 /**
- * Updates the Frame 2 processing stepper progress and optional error state.
+ * Updates the Frame 2 processing stepper progress and optional structured error state.
  * @param {number} stepIndex - Active step index (0 through 3).
  * @param {number} errorStep - Failed step index or -1.
  * @param {string} errorMsg - Optional error explanation message.
+ * @param {Object|null} errorInfo - Optional structured error code and explanation object.
  * @returns {void}
  */
-const setStepperProgress = (stepIndex, errorStep, errorMsg) => {
+const setStepperProgress = (stepIndex, errorStep, errorMsg, errorInfo) => {
     appState.stepperIndex = stepIndex;
     appState.stepperErrorStep = errorStep;
     appState.stepperErrorMessage = errorMsg;
+    appState.stepperErrorInfo = errorInfo || null;
 };
 
 /**

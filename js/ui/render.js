@@ -162,7 +162,7 @@ const selectFrameMarkup = (frameId) => {
         return buildFrame1Template(appState.pendingInterviewFile);
     }
     if (frameId === 2) {
-        return buildFrame2Template(appState.stepperIndex, appState.stepperErrorStep, appState.stepperErrorMessage);
+        return buildFrame2Template(appState.stepperIndex, appState.stepperErrorStep, appState.stepperErrorMessage, appState.stepperErrorInfo);
     }
     return selectUpperFrameMarkup(frameId);
 };

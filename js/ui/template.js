@@ -124,14 +124,15 @@ const buildSelectedFileBadgeHtml = (fileObj) => {
  * @param {number} currentStep - Active stepper index from 0 through 3.
  * @param {number} errorStep - Failed step index or -1 when healthy.
  * @param {string} errorMessage - Optional error explanation message.
+ * @param {Object|null} errorInfo - Optional structured error code and explanation object.
  * @returns {string} HTML markup for Frame 2.
  */
-const buildFrame2Template = (currentStep, errorStep, errorMessage) => {
+const buildFrame2Template = (currentStep, errorStep, errorMessage, errorInfo) => {
     let itemsHtml = "";
     for (let i = 0; i < STEPPER_LABELS.length; i++) {
         itemsHtml += buildStepperRowHtml(i, currentStep, errorStep);
     }
-    const errorBox = buildStepperErrorBoxHtml(errorStep, errorMessage);
+    const errorBox = buildStepperErrorBoxHtml(errorStep, errorMessage, errorInfo);
     return `<section class="stepper-frame" aria-live="polite"><ol class="stepper-list">${itemsHtml}</ol>${errorBox}</section>`;
 };
 
@@ -199,16 +200,33 @@ const buildStepperLineHtml = (index, currentStep, errorStep) => {
 };
 
 /**
- * Builds the retry and back action box when a stepper error or timeout occurs.
+ * Builds the structured error card with code badge, explanation, and recovery actions.
  * @param {number} errorStep - Failed step index or -1.
  * @param {string} errorMessage - User-facing error explanation.
+ * @param {Object|null} errorInfo - Structured error code, title, explanation, and detail.
  * @returns {string} Error action box HTML or an empty string.
  */
-const buildStepperErrorBoxHtml = (errorStep, errorMessage) => {
+const buildStepperErrorBoxHtml = (errorStep, errorMessage, errorInfo) => {
     if (errorStep < 0) {
         return "";
     }
-    return `<div class="stepper-error-actions" role="alert"><p>${escapeUiText(errorMessage)}</p><button type="button" class="btn" onclick="returnFromStepperError()">Zurück</button><button type="button" class="btn btn-primary" onclick="retryFromStepperError()">Erneut versuchen</button></div>`;
+    const body = buildErrorCardBodyHtml(errorMessage, errorInfo);
+    return `<div class="stepper-error-actions" role="alert">${body}<div class="stepper-error-buttons"><button type="button" class="btn" onclick="returnFromStepperError()">Zurück</button><button type="button" class="btn" onclick="openSettingsFromTutorial()">Zu Settings</button><button type="button" class="btn btn-primary" onclick="retryFromStepperError()">Erneut versuchen</button></div></div>`;
+};
+
+/**
+ * Builds the inner text markup containing the error code badge, explanation, and technical detail.
+ * @param {string} errorMessage - Fallback explanation string.
+ * @param {Object|null} errorInfo - Structured error descriptor or null.
+ * @returns {string} Inner error card HTML markup.
+ */
+const buildErrorCardBodyHtml = (errorMessage, errorInfo) => {
+    if (!errorInfo) { return `<p class="error-card-explanation">${escapeUiText(errorMessage)}</p>`; }
+    let detailHtml = "";
+    if (errorInfo.detail && errorInfo.detail !== errorInfo.explanation) {
+        detailHtml = `<p class="error-card-detail">Technisches Detail: ${escapeUiText(errorInfo.detail)}</p>`;
+    }
+    return `<span class="error-code-badge">${escapeUiText(errorInfo.code)}</span><h2 class="error-card-title">${escapeUiText(errorInfo.title)}</h2><p class="error-card-explanation">${escapeUiText(errorInfo.explanation)}</p>${detailHtml}`;
 };
 
 /**

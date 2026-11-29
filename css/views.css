@@ -338,13 +338,27 @@
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 
-.modal-list {
-    display: flex;
+.stepper-error-actions {
     flex-direction: column;
-    gap: 0.45rem;
-    padding-left: 1.25rem;
-    color: var(--text-secondary);
+    align-items: flex-start;
+    text-align: left;
 }
+
+.error-code-badge {
+    display: flex;
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--accent-red);
+    background-color: rgba(239, 68, 68, 0.24);
+    color: #FCA5A5;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.error-card-title { font-size: var(--font-lg); font-weight: 700; color: var(--text-primary); }
+.error-card-explanation { font-size: 1rem; line-height: 1.5; color: var(--text-primary); }
+.error-card-detail { font-size: 1rem; color: var(--text-muted); word-break: break-word; }
+.stepper-error-buttons { display: flex; flex-wrap: wrap; gap: var(--space-sm); width: 100%; }
 
 .modal-actions {
     display: flex;

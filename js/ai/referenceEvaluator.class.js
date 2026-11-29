@@ -9,9 +9,21 @@ class ReferenceEvaluator {
         this.timeoutMs = 120000;
         this.apiBase = "https://generativelanguage.googleapis.com/v1beta/models";
         this.fallbackModel = "gemini-3.5-flash-lite";
-        this.retryDelaysMs = [2000, 5000, 9000];
+        this.retryDelaysMs = [2500];
         this.maxPayloadBytes = 18874368;
         this.normalizer = new EvaluationNormalizer();
+    }
+
+    /**
+     * Creates an Error object annotated with a deterministic application error code.
+     * @param {string} code - Structured error catalog identifier.
+     * @param {string} message - Descriptive error message text.
+     * @returns {Error} Annotated Error instance.
+     */
+    createCodedError(code, message) {
+        const err = new Error(message);
+        err.errorCode = code;
+        return err;
     }
 
     /**
@@ -32,7 +44,7 @@ class ReferenceEvaluator {
      */
     async evaluate(interviewInput, referenceInput, options) {
         if (this.needsApiKeyPrompt(options.apiKey)) {
-            throw new Error("Kein KI-Modell eingebunden. Ohne Gemini API-Key ist keine Analyse möglich.");
+            throw this.createCodedError("BYOK-KEY", "Kein KI-Modell eingebunden. Ohne Gemini API-Key ist keine Analyse möglich.");
         }
         return await this.callGeminiApi(interviewInput, referenceInput, options);
     }
@@ -130,6 +142,7 @@ class ReferenceEvaluator {
         }
         const err = new Error(msg);
         err.status = response.status;
+        err.errorCode = `HTTP-${response.status}`;
         return err;
     }
 
@@ -196,7 +209,7 @@ class ReferenceEvaluator {
         const approxBytes = String(bodyJson || "").length;
         if (approxBytes > this.maxPayloadBytes) {
             const mb = (approxBytes / 1048576).toFixed(1);
-            throw new Error(`Kombinierte Anfrage-Payload zu groß (${mb} MB, max. 18 MB). Bitte kleinere PDFs oder Markdown nutzen.`);
+            throw this.createCodedError("PAYLOAD-18MB", `Kombinierte Anfrage-Payload zu groß (${mb} MB, max. 18 MB). Bitte kleinere PDFs oder Markdown nutzen.`);
         }
     }
 
@@ -296,7 +309,7 @@ class ReferenceEvaluator {
      */
     extractResponseText(rawJson) {
         const hasParts = rawJson && Array.isArray(rawJson.candidates) && rawJson.candidates[0] && rawJson.candidates[0].content && Array.isArray(rawJson.candidates[0].content.parts);
-        if (!hasParts) { throw new Error("Gemini lieferte keine auswertbare JSON-Antwort."); }
+        if (!hasParts) { throw this.createCodedError("JSON-PARSE", "Gemini lieferte keine auswertbare JSON-Antwort."); }
         const parts = rawJson.candidates[0].content.parts;
         let text = "";
         for (let i = 0; i < parts.length; i++) {
@@ -314,7 +327,7 @@ class ReferenceEvaluator {
         const raw = String(text || "");
         const start = raw.indexOf("{");
         const end = raw.lastIndexOf("}");
-        if (start === -1 || end <= start) { throw new Error("Gemini lieferte kein gültiges JSON."); }
+        if (start === -1 || end <= start) { throw this.createCodedError("JSON-PARSE", "Gemini lieferte kein gültiges JSON."); }
         return raw.slice(start, end + 1);
     }
 }
