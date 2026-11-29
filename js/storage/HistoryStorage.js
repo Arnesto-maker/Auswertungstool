@@ -296,7 +296,7 @@ class HistoryStorage {
         for (let i = 0; i < keys.length && list.length < this.maxReferenceSlots; i++) {
             const item = rawData[keys[i]];
             if (keys[i] !== "position" && item && item.name) {
-                list.push({ id: keys[i], name: item.name, fileType: item.fileType || "md", content: item.content || "", savedAt: item.savedAt || "" });
+                list.push({ id: keys[i], name: item.name, fileType: item.fileType || "md", content: item.content || "", pdfBase64: item.pdfBase64 || "", savedAt: item.savedAt || "" });
             }
         }
         return list;
@@ -334,7 +334,7 @@ class HistoryStorage {
         }
         let slotId = `ref_${Date.now()}_${currentSlots.length + 1}`;
         if (idx >= 0 && currentSlots[idx].id) { slotId = currentSlots[idx].id; }
-        const record = { id: slotId, name: slotData.name, fileType: slotData.fileType || "md", content: slotData.content || "", savedAt: slotData.savedAt || "" };
+        const record = { id: slotId, name: slotData.name, fileType: slotData.fileType || "md", content: slotData.content || "", pdfBase64: slotData.pdfBase64 || "", savedAt: slotData.savedAt || "" };
         const updated = this.upsertReferenceInArray(currentSlots, idx, record);
         this.writeLocalList(this.referencesKey, updated.slots);
         await this.syncReferenceToFirebase(baseUrl, record);

@@ -206,10 +206,7 @@ const runPostFrameHydration = (frameId) => {
     if (frameId === 4) { hydrateSettingsApiKeyField(); }
     if (frameId === 5) { renderHistoryListView(); }
     if (frameId === 6) { hydrateVariantIframe("variantPreviewIframe"); }
-    if (frameId === 7) {
-        hydrateVariantIframe("exportMiniIframe");
-        hydratePrintDocumentHost();
-    }
+    if (frameId === 7) { hydratePrintDocumentHost(); }
 };
 
 /**
@@ -348,10 +345,10 @@ const buildReferenceSourceModalHtml = () => {
 };
 
 /**
- * Builds the error modal HTML for a5 (PDF export failure with retry action).
+ * Builds the error modal HTML for a5 (JPG export failure with retry action).
  * @param {string} message - Error description shown to the user.
  * @returns {string} HTML markup for the export error modal dialog.
  */
 const buildExportErrorModalHtml = (message) => {
-    return `<div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-error.png" alt="Fehler"><h2 id="modalTitle">PDF-Erzeugung fehlgeschlagen</h2></div></div><p class="tutorial-subtext">${escapeUiText(message)}</p><div class="modal-actions"><button type="button" class="btn" onclick="goBackToVariantsFromError()">Zurueck zu Varianten</button><button type="button" class="btn btn-primary" onclick="retryPdfExport()">Erneut versuchen</button></div>`;
+    return `<div class="modal-header"><div class="modal-title-group"><img class="icon-img-sm" src="assets/icons/icon-error.png" alt="Fehler"><h2 id="modalTitle">JPG-Erzeugung fehlgeschlagen</h2></div></div><p class="tutorial-subtext">${escapeUiText(message)}</p><div class="modal-actions"><button type="button" class="btn" onclick="goBackToVariantsFromError()">Zurueck zu Varianten</button><button type="button" class="btn btn-primary" onclick="retryImageExport()">Erneut versuchen</button></div>`;
 };

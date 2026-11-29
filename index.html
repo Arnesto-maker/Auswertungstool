@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="no-referrer">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'; form-action 'self';">
     <title>Auswertungstool – KI Automatisierung</title>
     <link rel="icon" type="image/png" href="assets/icons/logo-app.png">
     <link rel="stylesheet" href="css/base.css">
@@ -32,7 +32,6 @@
     <canvas id="pdfWorkCanvas" class="hidden-work-canvas" aria-hidden="true"></canvas>
     <a id="pdfDownloadLink" class="hidden-download-link" download="" tabindex="-1" aria-hidden="true"></a>
     <section id="printDocumentHost" class="print-only-host" aria-hidden="true"></section>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
     <script src="js/ui/data.js"></script>
     <script src="js/storage/HistoryStorage.js"></script>
     <script src="js/parser/InputParser.js"></script>
@@ -40,8 +39,8 @@
     <script src="js/variants/FlowchartLayout.js"></script>
     <script src="js/variants/FlowchartCanvasRenderer.js"></script>
     <script src="js/variants/VariantBuilder.js"></script>
-    <script src="js/export/PdfVectorDrawer.js"></script>
-    <script src="js/export/PdfExporter.js"></script>
+    <script src="js/export/CanvasLayoutPainter.js"></script>
+    <script src="js/export/ImageExporter.js"></script>
     <script src="js/ui/validation.js"></script>
     <script src="js/ui/template.js"></script>
     <script src="js/ui/render.js"></script>

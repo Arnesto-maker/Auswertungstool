@@ -80,7 +80,7 @@ const buildFrame0Template = (hideTutorial) => {
  * @returns {string} HTML markup for the three tutorial cards.
  */
 const buildTutorialStepsHtml = () => {
-    return `<section class="tutorial-step-card is-highlighted"><span class="step-number-chip">1</span><h2 class="tutorial-step-title">API-Key einrichten</h2><p class="tutorial-step-desc">Eigenen Gemini API-Key in den Settings eintragen – ohne eingebundenes Modell keine Analyse.</p></section><section class="tutorial-step-card"><span class="step-number-chip">2</span><h2 class="tutorial-step-title">Dateien hochladen</h2><p class="tutorial-step-desc">Interview (.pdf / .md) und Referenz-Daten per Drag &amp; Drop laden.</p></section><section class="tutorial-step-card"><span class="step-number-chip">3</span><h2 class="tutorial-step-title">PDF exportieren</h2><p class="tutorial-step-desc">Ergebnis pruefen, Layout-Variante bestaetigen und PDF herunterladen.</p></section>`;
+    return `<section class="tutorial-step-card is-highlighted"><span class="step-number-chip">1</span><h2 class="tutorial-step-title">API-Key einrichten</h2><p class="tutorial-step-desc">Eigenen Gemini API-Key in den Settings eintragen – ohne eingebundenes Modell keine Analyse.</p></section><section class="tutorial-step-card"><span class="step-number-chip">2</span><h2 class="tutorial-step-title">Dateien hochladen</h2><p class="tutorial-step-desc">Interview (.pdf / .md) und Referenz-Daten per Drag &amp; Drop laden.</p></section><section class="tutorial-step-card"><span class="step-number-chip">3</span><h2 class="tutorial-step-title">JPG exportieren</h2><p class="tutorial-step-desc">Ergebnis pruefen, Layout-Variante bestaetigen und 1:1 als JPG herunterladen.</p></section>`;
 };
 
 /**
@@ -377,11 +377,12 @@ const buildVariantTabsHtml = (variants, selectedIndex) => {
 };
 
 /**
- * Builds the HTML template for Frame 7 (PDF export confirmation and download).
- * @param {Object} exportResult - Result object returned by PdfExporter.
+ * Builds the HTML template for Frame 7 (1:1 JPG export preview and download).
+ * @param {Object} exportResult - Result object returned by ImageExporter.
  * @returns {string} HTML markup for Frame 7.
  */
 const buildFrame7Template = (exportResult) => {
-    const fileName = escapeUiText((exportResult && exportResult.fileName) || "Auswertung.pdf");
-    return `<section class="export-card"><img class="icon-img-lg" src="assets/icons/icon-check-confirm.png" alt="Erfolgreich"><h1 class="panel-title">PDF erfolgreich erstellt</h1><p class="export-filename">${fileName}</p><iframe id="exportMiniIframe" class="export-mini-iframe" title="A4 Mini-Vorschau" sandbox=""></iframe><button type="button" class="btn btn-primary export-primary-btn" onclick="triggerPdfDownload()"><img class="icon-img-sm" src="assets/icons/icon-download-pdf.png" alt=""><span>PDF herunterladen</span></button><div class="export-secondary-row"><button type="button" class="btn" onclick="triggerPrintDialog()">Druckansicht (A4)</button><button type="button" class="btn" onclick="goBackToVariants()">Zurueck zu Varianten</button><button type="button" class="btn" onclick="startNewEvaluation()">Neue Auswertung</button></div></section>`;
+    const fileName = escapeUiText((exportResult && exportResult.fileName) || "Auswertung.jpg");
+    const imgSrc = (exportResult && exportResult.dataUrl) || "";
+    return `<section class="export-card"><img class="icon-img-lg" src="assets/icons/icon-check-confirm.png" alt="Erfolgreich"><h1 class="panel-title">JPG erfolgreich erstellt</h1><p class="export-filename">${fileName}</p><div class="export-jpg-frame"><img id="exportJpgPreview" class="export-jpg-preview" src="${imgSrc}" alt="Exportierte 1:1 JPG-Vorschau"></div><button type="button" class="btn btn-primary export-primary-btn" onclick="triggerImageDownload()"><img class="icon-img-sm" src="assets/icons/icon-download-pdf.png" alt=""><span>JPG herunterladen</span></button><div class="export-secondary-row"><button type="button" class="btn" onclick="triggerPrintDialog()">Druckansicht (A4)</button><button type="button" class="btn" onclick="goBackToVariants()">Zurueck zu Varianten</button><button type="button" class="btn" onclick="startNewEvaluation()">Neue Auswertung</button></div></section>`;
 };

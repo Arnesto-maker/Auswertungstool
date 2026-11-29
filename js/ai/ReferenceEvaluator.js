@@ -30,32 +30,32 @@ class ReferenceEvaluator {
     }
 
     /**
-     * Executes operation O4 through the connected Gemini model; without a key no analysis is possible.
-     * @param {string} interviewText - The normalized interview text.
-     * @param {string} referenceText - The normalized reference text.
+     * Executes operation O4 through the connected Gemini model supporting text and native PDF inputs.
+     * @param {string|Object} interviewInput - Interview document object or plain Markdown text.
+     * @param {string|Object} referenceInput - Reference slot object or plain Markdown text.
      * @param {Object} options - API key, model, thinking level, title, and feedback options.
      * @returns {Promise<Object>} The normalized evaluation JSON including diagram structures.
      */
-    async evaluate(interviewText, referenceText, options) {
+    async evaluate(interviewInput, referenceInput, options) {
         if (this.needsApiKeyPrompt(options.apiKey)) {
             throw new Error("Kein KI-Modell eingebunden. Ohne Gemini API-Key ist keine Analyse moeglich.");
         }
-        return await this.callGeminiApi(interviewText, referenceText, options);
+        return await this.callGeminiApi(interviewInput, referenceInput, options);
     }
 
     /**
      * Calls the Gemini REST API with header authentication, JSON output mode, thinking level, and timeout.
-     * @param {string} interviewText - The interview text.
-     * @param {string} referenceText - The reference text.
+     * @param {string|Object} interviewInput - Interview document object or plain text.
+     * @param {string|Object} referenceInput - Reference document object or plain text.
      * @param {Object} options - API key, model, thinking level, and title options.
      * @returns {Promise<Object>} The normalized JSON evaluation result.
      */
-    async callGeminiApi(interviewText, referenceText, options) {
+    async callGeminiApi(interviewInput, referenceInput, options) {
         const controller = new AbortController();
         const timerId = window.setTimeout(controller.abort.bind(controller), this.timeoutMs);
         try {
             const url = `${this.apiBase}/${encodeURIComponent(options.model || "gemini-4-hydrogen")}:generateContent`;
-            const response = await fetch(url, this.buildFetchConfig(interviewText, referenceText, options, controller.signal));
+            const response = await fetch(url, this.buildFetchConfig(interviewInput, referenceInput, options, controller.signal));
             if (!response.ok) { throw new Error(`Gemini API Fehler (${response.status})`); }
             return this.parseGeminiResponse(await response.json(), options.title);
         } finally {
@@ -65,34 +65,57 @@ class ReferenceEvaluator {
 
     /**
      * Builds the fetch request configuration with x-goog-api-key header, thinkingConfig, and AbortSignal.
-     * @param {string} interviewText - The interview text.
-     * @param {string} referenceText - The reference text.
+     * @param {string|Object} interviewInput - Interview document object or plain text.
+     * @param {string|Object} referenceInput - Reference document object or plain text.
      * @param {Object} options - Model, thinking level, API key, and feedback options.
      * @param {AbortSignal} signal - The timeout abort signal.
      * @returns {Object} The fetch options object.
      */
-    buildFetchConfig(interviewText, referenceText, options, signal) {
-        const promptText = this.buildGeminiPrompt(interviewText, referenceText, options.title, options.feedback);
+    buildFetchConfig(interviewInput, referenceInput, options, signal) {
+        const parts = this.buildRequestParts(interviewInput, referenceInput, options.title, options.feedback);
         const payload = {
-            contents: [{ role: "user", parts: [{ text: promptText }] }],
+            contents: [{ role: "user", parts: parts }],
             generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: options.thinkingLevel || "medium" } }
         };
         return { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": String(options.apiKey || "").trim() }, body: JSON.stringify(payload), signal: signal };
     }
 
     /**
-     * Assembles the complete analysis prompt from the fixed rules, title, feedback, and both texts.
-     * @param {string} interviewText - The interview text.
-     * @param {string} referenceText - The reference text.
-     * @param {string} title - The document title.
+     * Assembles Gemini request parts combining prompt rules with Markdown text and native PDF payloads.
+     * @param {string|Object} interviewInput - Interview document object or plain text.
+     * @param {string|Object} referenceInput - Reference document object or plain text.
+     * @param {string} title - Document title.
      * @param {string} feedback - Optional content feedback from modal input i3.
-     * @returns {string} The assembled prompt text.
+     * @returns {Array<Object>} Ordered Gemini parts array containing text and inlineData objects.
      */
-    buildGeminiPrompt(interviewText, referenceText, title, feedback) {
+    buildRequestParts(interviewInput, referenceInput, title, feedback) {
         const rules = this.buildPromptRules();
         rules.push(`Titel: ${String(title || "Interview")} | Feedback: ${String(feedback || "Keines")}`);
-        rules.push(`--- REFERENZ ---\n${referenceText}\n--- INTERVIEW ---\n${interviewText}`);
-        return rules.join("\n");
+        const parts = [{ text: rules.join("\n") }];
+        this.appendDocumentParts(parts, "REFERENZ", referenceInput);
+        this.appendDocumentParts(parts, "INTERVIEW", interviewInput);
+        return parts;
+    }
+
+    /**
+     * Appends either a native PDF inlineData part or a Markdown text part for one document.
+     * @param {Array<Object>} parts - Destination Gemini parts array.
+     * @param {string} label - Uppercase section marker label for the document role.
+     * @param {string|Object} input - Plain text string or structured document/slot object.
+     * @returns {void}
+     */
+    appendDocumentParts(parts, label, input) {
+        if (typeof input === "string") {
+            parts.push({ text: `--- ${label} ---\n${input}` });
+            return;
+        }
+        const doc = input || {};
+        const extraText = String(doc.text || doc.content || "").trim();
+        if (doc.fileType === "pdf" && doc.pdfBase64) {
+            parts.push({ text: `--- ${label} (PDF-Dokument angehaengt: ${doc.name || label}) ---` });
+            parts.push({ inlineData: { mimeType: "application/pdf", data: doc.pdfBase64 } });
+        }
+        if (extraText !== "") { parts.push({ text: `--- ${label} TEXT ---\n${extraText}` }); }
     }
 
     /**

@@ -20,7 +20,7 @@ const initializeAppServices = () => {
     appServices.parser = new InputParser();
     appServices.evaluator = new ReferenceEvaluator();
     appServices.variantBuilder = new VariantBuilder();
-    appServices.pdfExporter = new PdfExporter();
+    appServices.imageExporter = new ImageExporter();
 };
 
 /**
@@ -75,7 +75,7 @@ const confirmInterviewUpload = async () => {
     if (!appState.pendingInterviewFile) { return; }
     setStepperProgress(1, -1, "");
     navigateToFrame(2);
-    const parsed = await appServices.parser.parseFile(appState.pendingInterviewFile, "pdfWorkCanvas");
+    const parsed = await appServices.parser.parseFile(appState.pendingInterviewFile);
     if (parsed.ok) {
         appState.interviewDoc = parsed;
         navigateToFrame(3);
@@ -103,12 +103,12 @@ const retryFromStepperError = async () => {
  * @returns {Promise<void>}
  */
 const addReferenceCandidate = async (file) => {
-    const parsed = await appServices.parser.parseFile(file, "pdfWorkCanvas");
+    const parsed = await appServices.parser.parseFile(file);
     if (!parsed.ok) {
         showStatusBanner("error", parsed.message);
         return;
     }
-    const payload = { name: parsed.name, fileType: parsed.fileType, content: parsed.text, savedAt: formatCurrentDateDe() };
+    const payload = { name: parsed.name, fileType: parsed.fileType, content: parsed.text, pdfBase64: parsed.pdfBase64 || "", savedAt: formatCurrentDateDe() };
     const saved = await appServices.storage.saveReferenceSlot(appState.settings.baseUrl, payload, appState.referenceSlots);
     applyReferenceSlotResult(saved);
 };
@@ -173,7 +173,7 @@ const executeEvaluationPipeline = async () => {
     setStepperProgress(2, -1, "");
     navigateToFrame(2);
     try {
-        await runEvaluateAndBuild(slot.content);
+        await runEvaluateAndBuild(slot);
         navigateToFrame(6);
     } catch (error) {
         setStepperProgress(2, 2, `Analyse fehlgeschlagen oder Timeout (120s): ${error.message}`);
@@ -183,12 +183,12 @@ const executeEvaluationPipeline = async () => {
 
 /**
  * Sequentially executes O4 (AI evaluation) and O5 (layout variant creation).
- * @param {string} referenceText - Text content of the selected reference slot.
+ * @param {Object} referenceSlot - Selected reference slot object (Markdown text or native PDF Base64).
  * @returns {Promise<void>}
  */
-const runEvaluateAndBuild = async (referenceText) => {
+const runEvaluateAndBuild = async (referenceSlot) => {
     const opts = buildEvaluatorOptions();
-    appState.evaluation = await appServices.evaluator.evaluate(appState.interviewDoc.text, referenceText, opts);
+    appState.evaluation = await appServices.evaluator.evaluate(appState.interviewDoc, referenceSlot, opts);
     setStepperProgress(3, -1, "");
     renderActiveFrame();
     appState.variants = appServices.variantBuilder.buildAllVariants(appState.evaluation, appState.designFeedback);
@@ -252,14 +252,14 @@ const readSelectedFeedbackTarget = () => {
 };
 
 /**
- * Confirms the selected variant in Frame 6 and runs O6 -> e7 -> a6 or a5.
+ * Confirms the selected variant in Frame 6 and renders the 1:1 JPG export (O6 -> e7 -> a6 or a5).
  * @returns {Promise<void>}
  */
 const confirmSelectedVariant = async () => {
-    const result = appServices.pdfExporter.generatePdf(appState.evaluation, appState.selectedVariantIndex, appState.designFeedback);
-    if (!appServices.pdfExporter.validatePdfOutput(result)) {
+    const result = appServices.imageExporter.generateImage(appState.evaluation, appState.selectedVariantIndex, appState.designFeedback);
+    if (!appServices.imageExporter.validateImageOutput(result)) {
         appState.activeModal = "exportError";
-        renderModalDialog(buildExportErrorModalHtml("Das A4-PDF konnte nicht erzeugt werden."));
+        renderModalDialog(buildExportErrorModalHtml("Das JPG-Layout konnte nicht erzeugt werden."));
         return;
     }
     appState.exportResult = result;
@@ -268,7 +268,7 @@ const confirmSelectedVariant = async () => {
 };
 
 /**
- * Persists a successfully generated PDF export run into Firebase or local history.
+ * Persists a successfully generated JPG export run into Firebase or local history.
  * @returns {Promise<void>}
  */
 const saveCompletedRunToHistory = async () => {
@@ -283,19 +283,19 @@ const saveCompletedRunToHistory = async () => {
 };
 
 /**
- * Retries PDF generation after export error modal a5.
+ * Retries JPG generation after export error modal a5.
  * @returns {Promise<void>}
  */
-const retryPdfExport = async () => {
+const retryImageExport = async () => {
     hideModalDialog();
     await confirmSelectedVariant();
 };
 
 /**
- * Triggers a genuine 1-click PDF download using the hidden anchor #pdfDownloadLink.
+ * Triggers a genuine 1-click JPG download using the hidden anchor #pdfDownloadLink.
  * @returns {void}
  */
-const triggerPdfDownload = () => {
+const triggerImageDownload = () => {
     const link = document.getElementById("pdfDownloadLink");
     if (!link || !appState.exportResult || !appState.exportResult.blob) {
         return;

@@ -331,13 +331,12 @@
 
 .export-filename { color: var(--text-secondary); word-break: break-word; }
 
-.export-mini-iframe {
-    width: 210px;
-    height: 270px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background-color: #FFFFFF;
+.export-jpg-frame {
+    display: flex; flex-direction: column; width: 100%; max-height: 360px;
+    overflow-y: auto; border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); background-color: var(--bg-input);
 }
+.export-jpg-preview { display: flex; width: 100%; height: auto; }
 
 .export-primary-btn { width: 100%; }
 

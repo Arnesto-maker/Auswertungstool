@@ -307,4 +307,72 @@ class FlowchartCanvasRenderer {
             this.drawTextLines(ctx, c.lines, c.x, c.y, 14);
         }
     }
+
+    /**
+     * Computes scaled pixel height for rendering a flowchart at a given target width.
+     * @param {Object|null} flowchart - Normalized flowchart structure.
+     * @param {number} targetWidth - Desired display width in pixels.
+     * @returns {number} Required height in pixels or 0 without a flowchart.
+     */
+    measureFlowchartHeight(flowchart, targetWidth) {
+        if (!flowchart) { return 0; }
+        const lay = this.layout.computeLayout(flowchart);
+        return Math.ceil((lay.height * targetWidth) / lay.width);
+    }
+
+    /**
+     * Computes scaled pixel height for rendering a swimlane at a given target width.
+     * @param {Object|null} swimlane - Normalized swimlane structure.
+     * @param {number} targetWidth - Desired display width in pixels.
+     * @returns {number} Required height in pixels or 0 without a swimlane.
+     */
+    measureSwimlaneHeight(swimlane, targetWidth) {
+        if (!swimlane) { return 0; }
+        const geom = this.layout.computeSwimlaneGeometry(swimlane);
+        return Math.ceil((geom.height * targetWidth) / geom.width);
+    }
+
+    /**
+     * Draws the flowchart directly onto an arbitrary 2D context inside the target box.
+     * @param {CanvasRenderingContext2D} ctx - Target 2D rendering context.
+     * @param {Object} flowchart - Normalized flowchart structure.
+     * @param {boolean} isDark - True for Dark Petrol styling, false for light styling.
+     * @param {Object} box - Destination rectangle containing x, y, and w.
+     * @returns {void}
+     */
+    drawFlowchartIntoBox(ctx, flowchart, isDark, box) {
+        const lay = this.layout.computeLayout(flowchart);
+        const pal = this.getPalette(isDark);
+        const scale = box.w / lay.width;
+        ctx.save();
+        ctx.translate(box.x, box.y);
+        ctx.scale(scale, scale);
+        this.drawBackground(ctx, pal, lay.width, lay.height);
+        for (let i = 0; i < lay.edges.length; i++) { this.drawEdge(ctx, lay.edges[i], pal); }
+        for (let i = 0; i < lay.nodes.length; i++) { this.drawNode(ctx, lay.nodes[i], pal); }
+        ctx.restore();
+    }
+
+    /**
+     * Draws the swimlane directly onto an arbitrary 2D context inside the target box.
+     * @param {CanvasRenderingContext2D} ctx - Target 2D rendering context.
+     * @param {Object} swimlane - Normalized swimlane structure.
+     * @param {boolean} isDark - True for Dark Petrol styling, false for light styling.
+     * @param {Object} box - Destination rectangle containing x, y, and w.
+     * @returns {void}
+     */
+    drawSwimlaneIntoBox(ctx, swimlane, isDark, box) {
+        const geom = this.layout.computeSwimlaneGeometry(swimlane);
+        const pal = this.getPalette(isDark);
+        const scale = box.w / geom.width;
+        ctx.save();
+        ctx.translate(box.x, box.y);
+        ctx.scale(scale, scale);
+        this.drawBackground(ctx, pal, geom.width, geom.height);
+        this.drawSwimlaneGrid(ctx, geom, pal);
+        this.drawSwimlaneLabels(ctx, geom.phases, pal.accent, "700 13px Consolas, monospace");
+        this.drawSwimlaneLabels(ctx, geom.lanes, pal.text, "700 13px Consolas, monospace");
+        this.drawSwimlaneCells(ctx, geom.cells, pal);
+        ctx.restore();
+    }
 }

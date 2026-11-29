@@ -10,7 +10,7 @@ const STEPPER_LABELS = [
     "Detecting your document",
     "Analysing...",
     "Comparing with reference...",
-    "Creating PDF variants..."
+    "Creating layout variants..."
 ];
 
 const appServices = {
@@ -18,7 +18,7 @@ const appServices = {
     parser: null,
     evaluator: null,
     variantBuilder: null,
-    pdfExporter: null
+    imageExporter: null
 };
 
 const appState = {
