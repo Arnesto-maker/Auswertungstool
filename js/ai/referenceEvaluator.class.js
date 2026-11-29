@@ -1,19 +1,22 @@
 /**
- * Runs operation O4 exclusively through the connected Gemini model and normalizes evaluation, flowchart, and swimlane JSON.
+ * Runs operation O4 through the connected Gemini model with 503 auto-retry, model fallback, and payload guard.
  */
 class ReferenceEvaluator {
     /**
-     * Initializes API base URL, request timeout, and allowed flowchart node types.
+     * Initializes API base URL, timeout, fallback model, retry schedule, payload cap, and schema normalizer.
      */
     constructor() {
         this.timeoutMs = 120000;
         this.apiBase = "https://generativelanguage.googleapis.com/v1beta/models";
-        this.nodeTypes = ["start", "process", "decision", "end"];
+        this.fallbackModel = "gemini-3.5-flash-lite";
+        this.retryDelaysMs = [2000, 5000, 9000];
+        this.maxPayloadBytes = 18874368;
+        this.normalizer = new EvaluationNormalizer();
     }
 
     /**
      * Checks decision e3b to determine whether no AI model key is available for analysis.
-     * @param {string} apiKey - The current Gemini API key from sessionStorage.
+     * @param {string} apiKey - The current Gemini API key from RAM memory.
      * @returns {boolean} True when the BYOK prompt dialog must be shown.
      */
     needsApiKeyPrompt(apiKey) {
@@ -35,22 +38,165 @@ class ReferenceEvaluator {
     }
 
     /**
-     * Calls the Gemini REST API with header authentication, JSON output mode, thinking level, and timeout.
+     * Calls the Gemini REST API with deterministic retry and automatic fallback model switching on 503 errors.
      * @param {string|Object} interviewInput - Interview document object or plain text.
      * @param {string|Object} referenceInput - Reference document object or plain text.
-     * @param {Object} options - API key, model, thinking level, and title options.
+     * @param {Object} options - API key, model, thinking level, title, and feedback options.
      * @returns {Promise<Object>} The normalized JSON evaluation result.
      */
     async callGeminiApi(interviewInput, referenceInput, options) {
+        const deadline = Date.now() + this.timeoutMs;
+        const models = this.buildModelQueue(options.model);
+        for (let i = 0; i < models.length; i++) {
+            try {
+                const res = await this.requestModelWithRetry(models[i], interviewInput, referenceInput, options, deadline);
+                res.fallbackUsed = i > 0;
+                return res;
+            } catch (error) {
+                if (!this.isRetryableError(error) || i === models.length - 1) { throw error; }
+            }
+        }
+    }
+
+    /**
+     * Builds the ordered model list starting with the chosen primary model and appending the fallback model.
+     * @param {string} requestedModel - User-selected primary model ID.
+     * @returns {Array<string>} Ordered list of Gemini model IDs to attempt.
+     */
+    buildModelQueue(requestedModel) {
+        const primary = String(requestedModel || "gemini-4-hydrogen").trim();
+        if (primary === this.fallbackModel) { return [primary]; }
+        return [primary, this.fallbackModel];
+    }
+
+    /**
+     * Retries a single Gemini model deterministically within the remaining overall timeout deadline.
+     * @param {string} model - Target Gemini model identifier.
+     * @param {string|Object} interviewInput - Interview document object or plain text.
+     * @param {string|Object} referenceInput - Reference document object or plain text.
+     * @param {Object} options - API key, thinking level, title, and feedback options.
+     * @param {number} deadline - Epoch millisecond timestamp when total timeout expires.
+     * @returns {Promise<Object>} Normalized evaluation result on success.
+     */
+    async requestModelWithRetry(model, interviewInput, referenceInput, options, deadline) {
+        const maxTries = this.retryDelaysMs.length + 1;
+        for (let attempt = 0; attempt < maxTries; attempt++) {
+            try {
+                return await this.executeSingleAttempt(model, interviewInput, referenceInput, options, deadline);
+            } catch (error) {
+                if (!this.isRetryableError(error) || attempt >= maxTries - 1) { throw error; }
+                const waitMs = Math.min(this.retryDelaysMs[attempt], Math.max(0, deadline - Date.now() - 1000));
+                if (waitMs <= 0) { throw error; }
+                await this.sleepDeterministic(waitMs);
+            }
+        }
+    }
+
+    /**
+     * Performs one timed HTTP POST attempt against generativelanguage.googleapis.com.
+     * @param {string} model - Target Gemini model identifier.
+     * @param {string|Object} interviewInput - Interview document object or plain text.
+     * @param {string|Object} referenceInput - Reference document object or plain text.
+     * @param {Object} options - API key, thinking level, title, and feedback options.
+     * @param {number} deadline - Epoch millisecond timeout deadline.
+     * @returns {Promise<Object>} Parsed and normalized evaluation payload.
+     */
+    async executeSingleAttempt(model, interviewInput, referenceInput, options, deadline) {
         const controller = new AbortController();
-        const timerId = window.setTimeout(controller.abort.bind(controller), this.timeoutMs);
+        const remaining = Math.max(1000, deadline - Date.now());
+        const timerId = window.setTimeout(controller.abort.bind(controller), remaining);
         try {
-            const url = `${this.apiBase}/${encodeURIComponent(options.model || "gemini-4-hydrogen")}:generateContent`;
+            const url = `${this.apiBase}/${encodeURIComponent(model)}:generateContent`;
             const response = await fetch(url, this.buildFetchConfig(interviewInput, referenceInput, options, controller.signal));
-            if (!response.ok) { throw new Error(`Gemini API Fehler (${response.status})`); }
-            return this.parseGeminiResponse(await response.json(), options.title);
+            if (!response.ok) { throw await this.buildApiError(response); }
+            return this.parseGeminiResponse(await response.json(), options.title, model);
         } finally {
             window.clearTimeout(timerId);
+        }
+    }
+
+    /**
+     * Builds an Error object enriched with the HTTP status code and Google API error message.
+     * @param {Response} response - Failed fetch Response object.
+     * @returns {Promise<Error>} Error containing status code and extracted diagnostic detail.
+     */
+    async buildApiError(response) {
+        const detail = await this.readErrorDetail(response);
+        let msg = `Gemini API Fehler (${response.status})`;
+        if (detail !== "") {
+            msg = `${msg}: ${detail}`;
+        } else if (response.status === 503) {
+            msg = `${msg}: Modell aktuell überlastet (High Demand)`;
+        }
+        const err = new Error(msg);
+        err.status = response.status;
+        return err;
+    }
+
+    /**
+     * Reads the response body safely to surface upstream Google API diagnostic details.
+     * @param {Response} response - Failed fetch Response object.
+     * @returns {Promise<string>} Extracted error detail or an empty string.
+     */
+    async readErrorDetail(response) {
+        try {
+            if (!response || typeof response.text !== "function") { return ""; }
+            const raw = await response.text();
+            return this.extractApiErrorMessage(raw);
+        } catch (error) {
+            return "";
+        }
+    }
+
+    /**
+     * Extracts the upstream error.message field from JSON error payloads or truncates plain text.
+     * @param {string} raw - Raw response body text.
+     * @returns {string} Concise single-line error message.
+     */
+    extractApiErrorMessage(raw) {
+        const cleaned = String(raw || "").replace(/\s+/g, " ").trim();
+        if (cleaned === "") { return ""; }
+        try {
+            const parsed = JSON.parse(cleaned);
+            if (parsed && parsed.error && parsed.error.message) {
+                return String(parsed.error.message).replace(/\s+/g, " ").trim().slice(0, 180);
+            }
+        } catch (error) {
+            return cleaned.slice(0, 140);
+        }
+        return cleaned.slice(0, 140);
+    }
+
+    /**
+     * Checks whether a failed Gemini HTTP status is transient and eligible for retry/fallback.
+     * @param {Error} error - The thrown API error.
+     * @returns {boolean} True for HTTP 429, 500, 502, 503, and 504 errors.
+     */
+    isRetryableError(error) {
+        return Boolean(error && (error.status === 503 || error.status === 429 || error.status === 500 || error.status === 502 || error.status === 504));
+    }
+
+    /**
+     * Waits deterministically for the requested millisecond delay without random jitter.
+     * @param {number} delayMs - Wait duration in milliseconds.
+     * @returns {Promise<void>} Resolves when the timer expires.
+     */
+    sleepDeterministic(delayMs) {
+        return new Promise(function (resolve) {
+            window.setTimeout(resolve, delayMs);
+        });
+    }
+
+    /**
+     * Guards against exceeding the Gemini inlineData request size ceiling before sending fetch.
+     * @param {string} bodyJson - Serialized JSON request body.
+     * @returns {void}
+     */
+    enforcePayloadLimit(bodyJson) {
+        const approxBytes = String(bodyJson || "").length;
+        if (approxBytes > this.maxPayloadBytes) {
+            const mb = (approxBytes / 1048576).toFixed(1);
+            throw new Error(`Kombinierte Anfrage-Payload zu groß (${mb} MB, max. 18 MB). Bitte kleinere PDFs oder Markdown nutzen.`);
         }
     }
 
@@ -68,7 +214,9 @@ class ReferenceEvaluator {
             contents: [{ role: "user", parts: parts }],
             generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: options.thinkingLevel || "medium" } }
         };
-        return { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": String(options.apiKey || "").trim() }, body: JSON.stringify(payload), signal: signal };
+        const body = JSON.stringify(payload);
+        this.enforcePayloadLimit(body);
+        return { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": String(options.apiKey || "").trim() }, body: body, signal: signal };
     }
 
     /**
@@ -130,11 +278,15 @@ class ReferenceEvaluator {
      * Parses the raw Gemini API response into the normalized evaluation object.
      * @param {Object} rawJson - The raw API response payload.
      * @param {string} fallbackTitle - The fallback document title.
+     * @param {string} usedModel - Gemini model ID that produced the response.
      * @returns {Object} The normalized evaluation JSON object.
      */
-    parseGeminiResponse(rawJson, fallbackTitle) {
+    parseGeminiResponse(rawJson, fallbackTitle, usedModel) {
         const parsed = JSON.parse(this.extractJsonText(this.extractResponseText(rawJson)));
-        return this.normalizeEvaluationSchema(parsed, fallbackTitle);
+        const result = this.normalizer.normalizeEvaluationSchema(parsed, fallbackTitle);
+        result.usedModel = usedModel || "gemini-4-hydrogen";
+        result.fallbackUsed = false;
+        return result;
     }
 
     /**
@@ -164,166 +316,5 @@ class ReferenceEvaluator {
         const end = raw.lastIndexOf("}");
         if (start === -1 || end <= start) { throw new Error("Gemini lieferte kein gültiges JSON."); }
         return raw.slice(start, end + 1);
-    }
-
-    /**
-     * Normalizes the parsed answer so every block is populated without a gap report.
-     * @param {Object} parsed - The parsed answer object.
-     * @param {string} fallbackTitle - The fallback document title.
-     * @returns {Object} The schema-compliant evaluation object including diagram structures.
-     */
-    normalizeEvaluationSchema(parsed, fallbackTitle) {
-        const sections = this.normalizeSectionsArray(parsed.sections);
-        return { documentTitle: String(parsed.documentTitle || fallbackTitle || "Interview_Auswertung"), analysisMethod: "Cloud API (Gemini)", summary: String(parsed.summary || "Auswertung vollständig erstellt."), sections: sections, missingPoints: [], flowchart: this.normalizeFlowchart(parsed.flowchart), swimlane: this.normalizeSwimlane(parsed.swimlane) };
-    }
-
-    /**
-     * Normalizes all section entries via a classic loop so every section is complete.
-     * @param {Array<Object>} rawSections - The unvalidated section list.
-     * @returns {Array<Object>} The sanitized list of section objects.
-     */
-    normalizeSectionsArray(rawSections) {
-        const result = [];
-        if (!Array.isArray(rawSections)) { return result; }
-        for (let i = 0; i < rawSections.length; i++) {
-            const item = rawSections[i] || {};
-            result.push({ criterion: String(item.criterion || `${i + 1}. Abschnitt`), status: "covered", findings: String(item.findings || "Ausarbeitung gemäß Prozesskontext erstellt."), recommendation: String(item.recommendation || "Strukturiert in den Abschlussbericht übernehmen.") });
-        }
-        return result;
-    }
-
-    /**
-     * Collapses whitespace, trims, and truncates a value to a maximum length.
-     * @param {*} value - The raw value.
-     * @param {number} maxLen - Maximum number of characters.
-     * @returns {string} The cleaned label text.
-     */
-    cleanLabel(value, maxLen) {
-        return String(value || "").replace(/\s+/g, " ").trim().slice(0, maxLen);
-    }
-
-    /**
-     * Normalizes the AI flowchart structure or returns null when it is unusable.
-     * @param {Object} raw - The raw flowchart object from the model.
-     * @returns {Object|null} Normalized flowchart with nodes and edges, or null.
-     */
-    normalizeFlowchart(raw) {
-        if (!raw || !Array.isArray(raw.nodes) || !Array.isArray(raw.edges)) { return null; }
-        const nodes = this.normalizeNodes(raw.nodes);
-        if (nodes.length < 2) { return null; }
-        return { nodes: nodes, edges: this.normalizeEdges(raw.edges, nodes) };
-    }
-
-    /**
-     * Normalizes flowchart nodes with unique identifiers, valid types, and clipped labels.
-     * @param {Array<Object>} rawNodes - The raw node list.
-     * @returns {Array<Object>} At most 16 normalized nodes.
-     */
-    normalizeNodes(rawNodes) {
-        const nodes = [];
-        const ids = [];
-        for (let i = 0; i < rawNodes.length && nodes.length < 16; i++) {
-            const item = rawNodes[i] || {};
-            const id = this.cleanLabel(item.id, 24) || `n${i + 1}`;
-            if (ids.indexOf(id) === -1) {
-                ids.push(id);
-                nodes.push({ id: id, type: this.resolveNodeType(item.type), label: this.cleanLabel(item.label, 40) || "Schritt" });
-            }
-        }
-        return nodes;
-    }
-
-    /**
-     * Maps an arbitrary node type to one of the supported flowchart node types.
-     * @param {*} type - The raw type value.
-     * @returns {string} A supported node type identifier.
-     */
-    resolveNodeType(type) {
-        const t = String(type || "").trim().toLowerCase();
-        if (this.nodeTypes.indexOf(t) !== -1) { return t; }
-        return "process";
-    }
-
-    /**
-     * Keeps only edges that connect two different existing nodes.
-     * @param {Array<Object>} rawEdges - The raw edge list.
-     * @param {Array<Object>} nodes - The normalized nodes.
-     * @returns {Array<Object>} At most 32 normalized edges.
-     */
-    normalizeEdges(rawEdges, nodes) {
-        const ids = [];
-        for (let i = 0; i < nodes.length; i++) { ids.push(nodes[i].id); }
-        const edges = [];
-        for (let i = 0; i < rawEdges.length && edges.length < 32; i++) {
-            const item = rawEdges[i] || {};
-            const from = this.cleanLabel(item.from, 24);
-            const to = this.cleanLabel(item.to, 24);
-            if (from !== to && ids.indexOf(from) !== -1 && ids.indexOf(to) !== -1) { edges.push({ from: from, to: to, label: this.cleanLabel(item.label, 12) }); }
-        }
-        return edges;
-    }
-
-    /**
-     * Normalizes the AI swimlane structure or returns null when it is unusable.
-     * @param {Object} raw - The raw swimlane object from the model.
-     * @returns {Object|null} Normalized swimlane with lanes, phases, and cells, or null.
-     */
-    normalizeSwimlane(raw) {
-        if (!raw || !Array.isArray(raw.lanes) || !Array.isArray(raw.phases)) { return null; }
-        const lanes = this.cleanList(raw.lanes, 6, 24);
-        const phases = this.cleanList(raw.phases, 6, 16);
-        if (lanes.length === 0 || phases.length === 0) { return null; }
-        return { lanes: lanes, phases: phases, cells: this.normalizeCells(raw.cells, lanes, phases) };
-    }
-
-    /**
-     * Cleans a list of names into unique, non-empty, clipped entries.
-     * @param {Array<*>} list - The raw list of names.
-     * @param {number} maxItems - Maximum number of entries.
-     * @param {number} maxLen - Maximum characters per entry.
-     * @returns {Array<string>} The cleaned list.
-     */
-    cleanList(list, maxItems, maxLen) {
-        const out = [];
-        for (let i = 0; i < list.length && out.length < maxItems; i++) {
-            const name = this.cleanLabel(list[i], maxLen);
-            if (name !== "" && out.indexOf(name) === -1) { out.push(name); }
-        }
-        return out;
-    }
-
-    /**
-     * Normalizes swimlane cells so each references an existing lane and phase index.
-     * @param {Array<Object>} rawCells - The raw cell list.
-     * @param {Array<string>} lanes - The cleaned lane names.
-     * @param {Array<string>} phases - The cleaned phase names.
-     * @returns {Array<Object>} At most 36 normalized cells.
-     */
-    normalizeCells(rawCells, lanes, phases) {
-        const cells = [];
-        if (!Array.isArray(rawCells)) { return cells; }
-        for (let i = 0; i < rawCells.length && cells.length < 36; i++) {
-            const item = rawCells[i] || {};
-            const lane = this.resolveListIndex(item.lane, lanes, 24);
-            const phase = this.resolveListIndex(item.phase, phases, 16);
-            if (lane !== -1 && phase !== -1) { cells.push({ lane: lane, phase: phase, label: this.cleanLabel(item.label, 18) }); }
-        }
-        return cells;
-    }
-
-    /**
-     * Resolves a lane or phase reference given as index or case-insensitive name.
-     * @param {*} value - The raw reference value.
-     * @param {Array<string>} list - The cleaned names to search.
-     * @param {number} maxLen - Maximum characters used when cleaning names.
-     * @returns {number} The matching index or -1.
-     */
-    resolveListIndex(value, list, maxLen) {
-        if (typeof value === "number" && value >= 0 && value < list.length) { return Math.floor(value); }
-        const wanted = this.cleanLabel(value, maxLen).toLowerCase();
-        for (let i = 0; i < list.length; i++) {
-            if (list[i].toLowerCase() === wanted) { return i; }
-        }
-        return -1;
     }
 }

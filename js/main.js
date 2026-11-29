@@ -175,9 +175,20 @@ const executeEvaluationPipeline = async () => {
     try {
         await runEvaluateAndBuild(slot);
         navigateToFrame(6);
+        notifyFallbackIfUsed();
     } catch (error) {
         setStepperProgress(2, 2, `Analyse fehlgeschlagen oder Timeout (120s): ${error.message}`);
         renderActiveFrame();
+    }
+};
+
+/**
+ * Displays a transparent info banner when automatic fallback switching mitigated a 503 outage.
+ * @returns {void}
+ */
+const notifyFallbackIfUsed = () => {
+    if (appState.evaluation && appState.evaluation.fallbackUsed) {
+        showStatusBanner("info", `Primärmodell war überlastet (503) – automatisch auf ${appState.evaluation.usedModel} ausgewichen.`);
     }
 };
 
